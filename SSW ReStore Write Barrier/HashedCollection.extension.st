@@ -1,10 +1,8 @@
 Extension { #name : 'HashedCollection' }
 
 { #category : '*SSW ReStore Write Barrier' }
-HashedCollection >> isDBImmutable: aBoolean [
+HashedCollection >> isDBImmutable: aBoolean proxy: aDBProxy [
 
-	super isDBImmutable: aBoolean.
-	array 
-		isImmutable: aBoolean;
-		dbImmutabilityHandler: self
+	super isDBImmutable: aBoolean proxy: aDBProxy.
+	array isDBImmutable: aBoolean handler: aDBProxy 
 ]

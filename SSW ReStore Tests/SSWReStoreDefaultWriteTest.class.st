@@ -284,7 +284,7 @@ SSWReStoreDefaultWriteTest >> testStoreExistingRelatedObject [
 	john1 address postcode: 'JS1 1JS'.
 	john1 store.
 
-	reStore2 softRollbackAndSwap.
+	reStore2 softRollback.
 	john2 := (SimplePerson storedInstancesIn: reStore2) detect: [ :each | each fullName = john1 fullName].
 	self assert: (john2 address postcode = 'JS1 1JS').
 ]

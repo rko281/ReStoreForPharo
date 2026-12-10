@@ -198,7 +198,7 @@ SSWReStoreDebugTest >> testDebugModeProxyInstVarAt [
 	| john |
 	
 	john := self john.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assert: john isDBProxy.
 
 	"Non-debug mode should access the proxiedObject's instance variables"
@@ -221,7 +221,7 @@ SSWReStoreDebugTest >> testDebugPrintStrings [
 
 	customerString := customer1 class name, '<', customer1 _id printString, '>'.
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	customer1 _forgetProxiedObject.
 	self assert: customer1 debugPrintString equals: '<an unrecovered ', customerString, '>'.
 	self assert: customer1 isDBProxy.

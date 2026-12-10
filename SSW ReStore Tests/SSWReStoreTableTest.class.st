@@ -396,7 +396,7 @@ SSWReStoreTableTest >> test16ChangeInstVarClassHierarchy [
 	people storeAllIn: reStore.
 
 	self refreshDelay.
-	reStore softRollbackAndSwap. "To refresh on read"
+	reStore softRollback. "To refresh on read"
 
 	DetailedPerson2 useLongNotes: true.
 	self assert: (DetailedPerson2 notesSize > originalSize).

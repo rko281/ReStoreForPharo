@@ -46,7 +46,7 @@ SSWReStoreProcessSafetyTest >> setUp [
 
 	super setUp.
 
-	reStore softRollbackAndSwap
+	reStore softRollback
 ]
 
 { #category : 'running' }
@@ -203,7 +203,7 @@ SSWReStoreProcessSafetyTest >> testObjectLookupDuringTransaction [
 		self assert: (reStore cachedObjectOfClass: SimplePerson withID: id ifAbsent: [nil]) notNil.
 		wasTransactionInProgress := reStore isTransactionInProgress] forkAt: Processor activeProcess priority + 1.
 
-	self wrappedMethod: (SSWDBProxy>>#__referenced).
+	self wrappedMethod: (SSWDBProxy>>#_markDirty).
 	john storeIn: reStore.
 
 	"Execution resumes here once the higher priority process has terminated"
@@ -251,9 +251,9 @@ SSWReStoreProcessSafetyTest >> testProxyLookupDuringTransaction [
 		wasTransactionInProgress := reStore isTransactionInProgress] forkAt: Processor activeProcess priority + 1.
 
 	john surname: 'updated'.
-	self wrappedMethod: (SSWDBProxy>>#__referenced).
+	self wrappedMethod: (SSWDBProxy>>#_markDirty).
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	john storeIn: reStore.
 
 	"Execution resumes here once the higher priority process has terminated"
@@ -319,7 +319,7 @@ SSWReStoreProcessSafetyTest >> testQueryingDuringTransaction [
 		self assert: (storedInstances select: [ :each | each surname = 'Brown']) size = 2.
 		wasTransactionInProgress := reStore isTransactionInProgress] forkAt: Processor activeProcess priority + 1.
 
-	self wrappedMethod: (SSWDBProxy>>#__referenced).
+	self wrappedMethod: (SSWDBProxy>>#_markDirty).
 	john storeIn: reStore.
 
 	"Execution resumes here once the higher priority process has terminated"

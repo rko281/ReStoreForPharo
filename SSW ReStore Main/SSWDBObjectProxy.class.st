@@ -308,7 +308,7 @@ SSWDBObjectProxy >> _intern [
 
 	"Register the receiver in its reStore"
 	
-	reStore registerProxy: self
+	reStore cacheProxy: self
 ]
 
 { #category : 'testing' }
@@ -344,7 +344,7 @@ SSWDBObjectProxy >> _postCommitStore [
 
 	self _dbTable idDataField ifNotNil: [ :idDataField | idDataField accessor value: id in: proxiedObject].
 	self _setPersistent.
-	reStore cacheObject: self
+	reStore cacheProxy: self
 ]
 
 { #category : 'actions-internal' }
@@ -353,9 +353,11 @@ SSWDBObjectProxy >> _postCommitUnstore [
 	"Private - The receiver has been successfully deleted from the database.
 	Complete follow-on work and notify interest parties"
 
-	reStore uncacheObject: self. 
+	reStore uncacheProxy: self. 
 
-	proxiedObject onUnstored
+	proxiedObject onUnstored.
+
+	self _proxiedObjectMissing
 ]
 
 { #category : 'actions-internal' }
@@ -448,8 +450,6 @@ SSWDBObjectProxy >> _refreshFromRow: aDatabaseRow table: aDBTable [
 { #category : 'actions-internal' }
 SSWDBObjectProxy >> _rollbackChanges [
 
-	self _clearDirty.
-
 	self _isPersistent
 	ifTrue:
 		[self _isDeleted
@@ -464,7 +464,7 @@ SSWDBObjectProxy >> _rollbackStore [
 
 	"Private - The receiver was a newly-persisted object - deregister from the reStore"
 
-	reStore deregisterProxy: self
+	reStore uncacheProxy: self
 ]
 
 { #category : 'actions-internal' }
@@ -500,7 +500,7 @@ SSWDBObjectProxy >> _storeNonPersistentComponents [
 		ifNil: 
 			[(self _collectionProxyFor: collectionSpec)
 				_setProxiedObject: collectionSpec newCollection;
-				__referenced]
+				_markDirty]
 		ifNotNil: 
 			[ :collection || proxy |
 			collection isDBProxy ifFalse: 
@@ -510,7 +510,7 @@ SSWDBObjectProxy >> _storeNonPersistentComponents [
 					(reStore transaction proxyForObject: collection ifNone: [nil]) isNil ifFalse: [self error: 'attempt to assign collection to >1 persistent object'].
 					proxy 
 						_setProxiedObject: collection; 
-						__referenced]]]]
+						_markDirty]]]]
 ]
 
 { #category : 'accessing:derived' }
@@ -532,11 +532,11 @@ SSWDBObjectProxy >> _unstore [
 	proxiedObject onAboutToUnstore.
 
 	self _isPersistent 
-		ifTrue: [self __referenced]
-		ifFalse: [reStore deregisterProxy: self].
+		ifTrue: [self _markDirty]
+		ifFalse: [reStore uncacheProxy: self].
 
 	"Separate loops to cope with potential reference swap"
-	collectionProxies do: [ :each | each __ensureActive].
+	collectionProxies do: [ :each | each _markDirty].
 	collectionProxies do: [ :each | each _unstore]
 ]
 
@@ -716,7 +716,7 @@ SSWDBObjectProxy >> unstore [
 					[proxyReStore isTransactionInProgress ifFalse: [^self unstored storeIn: proxyReStore].
 					me := proxiedObject.
 					him := self. 
-					self _referenced].
+					self _markDirty].
 
 				me _unstore.
 				him]

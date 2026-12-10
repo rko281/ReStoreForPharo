@@ -48,6 +48,12 @@ SSWDBCollectionProxy >> _forceRefreshWithContents [
 		ifFalse: [#()]
 ]
 
+{ #category : 'testing' }
+SSWDBCollectionProxy >> _isNew [
+
+	^false
+]
+
 { #category : 'accessing' }
 SSWDBCollectionProxy >> _owner [
 
@@ -138,9 +144,9 @@ SSWDBCollectionProxy >> _rollbackChanges [
 
 	| unchangedCollection |
 
-	self 
-		_clearDeleted;
-		_clearDirty.
+	self _isPersistent ifFalse: [reStore removeFromTransaction: self].
+
+	self _clearDeleted.
 
 	unchangedCollection := self _unchangedCollection.
 	unchangedCollection == proxiedObject ifFalse: 
@@ -152,6 +158,12 @@ SSWDBCollectionProxy >> _rollbackChanges [
 SSWDBCollectionProxy >> _swapper [
 
 	^SSWDBCollectionProxySwapper newFor: reStore
+]
+
+{ #category : 'accessing' }
+SSWDBCollectionProxy >> _targetClass [
+
+	^collectionSpec targetClass
 ]
 
 { #category : 'accessing' }

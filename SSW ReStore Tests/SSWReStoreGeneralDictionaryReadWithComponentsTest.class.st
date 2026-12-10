@@ -15,7 +15,7 @@ SSWReStoreGeneralDictionaryReadWithComponentsTest class >> testSelectors [
 SSWReStoreGeneralDictionaryReadWithComponentsTest >> addOrderFor: aProduct to: aCustomer quantity: anInteger [
 
 	"Need to convert orders to Dictionary if not already done"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	aCustomer isPersistent
 		ifTrue: [(aCustomer orders _proxiedObject isKindOf: Dictionary) ifFalse: [aCustomer orders _proxiedObject whileMutableDo: [aCustomer orders _proxiedObject become: Dictionary new]]]
 		ifFalse: [(aCustomer orders isKindOf: Dictionary) ifFalse: [aCustomer orders whileMutableDo: [aCustomer orders become: Dictionary new]]].
@@ -108,7 +108,7 @@ SSWReStoreGeneralDictionaryReadWithComponentsTest >> testRefreshCollectionKey [
 	self assert: testAddress postcode equals: originalPostcode.
 
 	"Following a soft rollback however we should pick it up"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	allCustomers fetch: #orders.
 	self assert: testAddress postcode equals: 'x'.
 	self assert: ((SimpleAddress storedInstancesIn: reStore) select: [ :each | each postcode = 'x']) size equals: 1

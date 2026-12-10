@@ -9,7 +9,7 @@ Class {
 	#instVars : [
 		'allReferencedObjects',
 		'currentReferencedObjects',
-		'activeProxiesMap',
+		'swappedProxiesMap',
 		'changedObjects',
 		'allocatedIDs',
 		'deletedObjects'
@@ -27,25 +27,9 @@ SSWDBAbstractSingleTransaction >> abandon [
 		[ :proxy | 
 		proxy _isPersistent 
 			ifTrue: [proxy _armWriteBarrier]
-			ifFalse: [activeProxiesMap removeKey: proxy _proxiedObject]].
+			ifFalse: [self swappedProxiesMap removeKey: proxy _proxiedObject]].
 	
 	self endObjectCollection
-]
-
-{ #category : 'accessing' }
-SSWDBAbstractSingleTransaction >> activeProxiesMap [
-
-	"activeProxiesMap stores an IdentityDictionary mapping objects active in this transaction to their proxy"
-
-	^activeProxiesMap
-]
-
-{ #category : 'accessing' }
-SSWDBAbstractSingleTransaction >> activeProxiesMap: anIdentityDictionary [
-
-	"activeProxiesMap stores an IdentityDictionary mapping objects active in this transaction to their proxy"
-
-	activeProxiesMap := anIdentityDictionary
 ]
 
 { #category : 'actions' }
@@ -60,11 +44,7 @@ SSWDBAbstractSingleTransaction >> addProxy: aDBProxy [
 	"Add aDBProxy to the collection of potentially-changed objects.
 	ASSERT: aDBProxy is swapped, wearing the back-face identity of the pair."
 
-	self activeProxiesMap at: aDBProxy _proxiedObject put: aDBProxy.
-
-	aDBProxy _isDirty 
-		ifTrue: [self currentReferencedObjects add: aDBProxy]
-		ifFalse: [aDBProxy _armWriteBarrier]
+	self swappedProxiesMap at: aDBProxy _proxiedObject put: aDBProxy
 ]
 
 { #category : 'accessing' }
@@ -138,14 +118,14 @@ SSWDBAbstractSingleTransaction >> autoRecoverPreCommitIn: anSSWReStore [
 	self allReferencedObjects: self newEmptyObjectsSet
 ]
 
-{ #category : 'actions' }
+{ #category : 'operations' }
 SSWDBAbstractSingleTransaction >> begin [
 
 	"Initialize the receiver transaction"
 	
 	self
 		allocatedIDs: (IdentityDictionary new: 64);
-		activeProxiesMap: (IdentityDictionary new: 128);
+		swappedProxiesMap: (IdentityDictionary new: 128);
 		beginObjectCollection
 ]
 
@@ -175,7 +155,7 @@ SSWDBAbstractSingleTransaction >> beginWithin: anotherTransaction [
 	self
 		allocatedIDs: (IdentityDictionary new: 64);
 		beginObjectCollection;
-		activeProxiesMap: anotherTransaction activeProxiesMap
+		swappedProxiesMap: anotherTransaction swappedProxiesMap
 ]
 
 { #category : 'accessing' }
@@ -262,29 +242,16 @@ SSWDBAbstractSingleTransaction >> endObjectCollection [
 		currentReferencedObjects: self newEmptyObjectsSet
 ]
 
-{ #category : 'actions' }
+{ #category : 'operations' }
 SSWDBAbstractSingleTransaction >> ensureIsActive: anObject [
 
 	"Ensure anObject is currently active (i.e.is in the currentReferencedObjects set) if it is already present in this transaction.
 	Return whether anObject exists in this transaction"
 
-	^(self activeProxiesMap at: anObject ifPresent: [ :proxy | self currentReferencedObjects add: proxy]) notNil
+	^(self swappedProxiesMap at: anObject ifPresent: [ :proxy | self currentReferencedObjects add: proxy]) notNil
 ]
 
 { #category : 'testing' }
-SSWDBAbstractSingleTransaction >> includesProxiedObject: anObject [
-
-	^self activeProxiesMap includesKey: anObject
-]
-
-{ #category : 'testing' }
-SSWDBAbstractSingleTransaction >> includesProxy: anSSWDBProxy [
-
-	^(self currentReferencedObjects includes: anSSWDBProxy)
-		or: [self allReferencedObjects includes: anSSWDBProxy]
-]
-
-{ #category : 'operations' }
 SSWDBAbstractSingleTransaction >> isAlreadyDeleted: aDBProxy [
 
 	^(self deletedObjects includes: aDBProxy) or: [self deletedObjects includes: aDBProxy _proxiedObject]
@@ -293,7 +260,23 @@ SSWDBAbstractSingleTransaction >> isAlreadyDeleted: aDBProxy [
 { #category : 'testing' }
 SSWDBAbstractSingleTransaction >> isEmpty [
 
-	^self activeProxiesMap isEmpty
+	^self swappedProxiesMap isEmpty
+]
+
+{ #category : 'testing' }
+SSWDBAbstractSingleTransaction >> isProxyDirty: anSSWDBProxy [
+
+	^(self currentReferencedObjects includes: anSSWDBProxy)
+		or: [self allReferencedObjects notNil and: [self allReferencedObjects includes: anSSWDBProxy]]
+]
+
+{ #category : 'actions' }
+SSWDBAbstractSingleTransaction >> markProxyDirty: aDBProxy [
+
+	"Objects being newly-stored or recovered may not be known to us yet"
+	self addProxy: aDBProxy.
+
+	self currentReferencedObjects add: aDBProxy
 ]
 
 { #category : 'evaluating' }
@@ -323,12 +306,12 @@ SSWDBAbstractSingleTransaction >> nextCollectionPhase [
 
 ]
 
-{ #category : 'operations' }
+{ #category : 'evaluating' }
 SSWDBAbstractSingleTransaction >> ownerTransaction [
 
 	^SSWDBDumbTransaction new
 		beginObjectCollection;
-		activeProxiesMap: self activeProxiesMap;
+		swappedProxiesMap: self swappedProxiesMap;
 		yourself
 ]
 
@@ -337,10 +320,7 @@ SSWDBAbstractSingleTransaction >> postCommitAllocatedIDs [
 
 	self allocatedIDs keysAndValuesDo: 
 		[ :tableRecord :ids |
-		ids do: 
-			[ :id | 
-			self activeProxiesMap at: id object ifPresent: [ :proxy | id object: proxy].
-			id postCommit].
+		ids do: [ :id | id postCommit].
 		"Avoid invoking change detection system by referencing proxied table record directly"
 		tableRecord _proxiedObject incrementNextIDBy: ids size].
 
@@ -375,7 +355,7 @@ SSWDBAbstractSingleTransaction >> prepareToCommit [
 { #category : 'proxy tracking' }
 SSWDBAbstractSingleTransaction >> proxyForObject: anObject ifNone: aBlock [
 
-	^self activeProxiesMap at: anObject ifAbsent: aBlock
+	^self swappedProxiesMap at: anObject ifAbsent: aBlock
 ]
 
 { #category : 'operations' }
@@ -383,22 +363,38 @@ SSWDBAbstractSingleTransaction >> removeProxy: aDBProxy [
 
 	"Remove aDBProxy from the collections of potentially-changed objects"
 
-	aDBProxy _isSwapped
-	ifTrue: 
-		["The standard though unusual case of an object being stored and unstored in one transaction. In this case we also need to remove any allocated ID"
-		aDBProxy _isNew ifTrue: [self allocatedIDs at: aDBProxy _tableRecord ifPresent: [ :allocIDs | allocIDs removeAllSuchThat: [ :each | each object == aDBProxy _proxiedObject]]].
-		self currentReferencedObjects remove: aDBProxy ifAbsent: [].
-		self allReferencedObjects ifNotNil: [ :all | all remove: aDBProxy ifAbsent: []]. "May be empty"
-		self activeProxiesMap removeKey: aDBProxy _proxiedObject ifAbsent: []]
-	ifFalse: 
-		["aDBProxy has been unswapped after earlier being swapped into this transaction, hence the receiver now contains the proxied object in place of the proxy and vice versa"
-		self currentReferencedObjects remove: aDBProxy _proxiedObject ifAbsent: [].
-		self allReferencedObjects ifNotNil: [ :all | all remove: aDBProxy _proxiedObject ifAbsent: []]. "May be empty"
-		self activeProxiesMap removeKey: aDBProxy ifAbsent: []]
+	"The valid though unusual case of an object being stored and unstored in one transaction. In this case we also need to remove any allocated ID"
+	aDBProxy _isNew ifTrue: [self allocatedIDs at: aDBProxy _tableRecord ifPresent: [ :allocIDs | allocIDs removeAllSuchThat: [ :each | each object == aDBProxy]]].
+
+	self swappedProxiesMap removeKey: aDBProxy _proxiedObject.
+	self currentReferencedObjects remove: aDBProxy ifAbsent: [].
+	self allReferencedObjects ifNotNil: [ :all | all remove: aDBProxy ifAbsent: []]
 ]
 
 { #category : 'initializing' }
 SSWDBAbstractSingleTransaction >> resetChangedObjects [
 
 	self changedObjects: nil
+]
+
+{ #category : 'accessing' }
+SSWDBAbstractSingleTransaction >> size [
+
+	^self swappedProxiesMap size
+]
+
+{ #category : 'accessing' }
+SSWDBAbstractSingleTransaction >> swappedProxiesMap [
+
+	"swappedProxiesMap stores an IdentityDictionary mapping objects which have been swapped back to their proxy"
+
+	^swappedProxiesMap
+]
+
+{ #category : 'accessing' }
+SSWDBAbstractSingleTransaction >> swappedProxiesMap: anIdentityDictionary [
+
+	"swappedProxiesMap stores an IdentityDictionary mapping objects which have been swapped back to their proxy"
+
+	swappedProxiesMap := anIdentityDictionary
 ]

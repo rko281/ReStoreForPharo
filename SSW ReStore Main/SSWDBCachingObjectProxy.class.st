@@ -180,9 +180,8 @@ SSWDBCachingObjectProxy >> _refreshAndRollforwardFrom: currentProxyObject [
 			[| myUpdates |
 			myUpdates := self _fieldUpdates.
 			currentProxyObject _copyObject: copyObject.
-			proxiedObject whileMutableDo: 
-				[currentProxyObject _fieldUpdates applyTo: proxiedObject.
-				myUpdates applyTo: proxiedObject]].
+			currentProxyObject _fieldUpdates applyTo: proxiedObject.
+			myUpdates applyTo: proxiedObject].
 		true]
 ]
 

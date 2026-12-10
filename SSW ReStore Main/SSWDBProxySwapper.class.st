@@ -23,7 +23,7 @@ SSWDBProxySwapper >> _swap [
 
 	self 
 		swapAllWhere: [ :proxy | proxy _isSwapped ifTrue: [false] ifFalse: [proxy _preSwap. true]]
-		postAction: [ :proxy | proxy _reStore addToTransaction: proxy]
+		postAction: [ :proxy | proxy _postSwap]
 ]
 
 { #category : 'actions' }
@@ -42,7 +42,7 @@ SSWDBProxySwapper >> _unswap [
 
 	self 
 		swapAllWhere: [ :proxy | proxy _isSwapped ifTrue: [proxy _preUnswap. true] ifFalse: [false]]
-		postAction: [ :proxy | proxy _reStore removeFromTransaction: proxy]
+		postAction: [ :proxy | proxy _postUnswap]
 ]
 
 { #category : 'adding' }

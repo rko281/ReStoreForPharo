@@ -299,10 +299,11 @@ SSWReStore >> addClasses: aCollection [
 	aCollection do: [ :each | self addClass: each]
 ]
 
-{ #category : 'proxy manipulation' }
-SSWReStore >> addToTransaction: anSSWDBProxy [
+{ #category : 'adding' }
+SSWReStore >> addToTransaction: aDBProxy [
 
-	self transaction addProxy: anSSWDBProxy
+	self transaction addProxy: aDBProxy.
+	aDBProxy _armWriteBarrier
 ]
 
 { #category : 'initialize/release' }
@@ -325,7 +326,7 @@ SSWReStore >> affiliations [
 { #category : 'cache management' }
 SSWReStore >> allocateIDFor: anObject in: aDBTable [
 
-	^anObject reStoreNewUniqueID ifNil: [self transaction allocateIDFor: anObject tableRecord: (self tableRecordFor: aDBTable)]
+	^anObject _proxiedObject reStoreNewUniqueID ifNil: [self transaction allocateIDFor: anObject tableRecord: (self tableRecordFor: aDBTable)]
 ]
 
 { #category : 'class maintenance' }
@@ -399,7 +400,7 @@ SSWReStore >> beginTransaction [
 ]
 
 { #category : 'cache management' }
-SSWReStore >> cacheObject: aPersistentObjectProxy [
+SSWReStore >> cacheProxy: aPersistentObjectProxy [
 
 	"Add the given persistent object proxy to the receiver's cache"
 	
@@ -675,7 +676,7 @@ SSWReStore >> createProxyForNewObject: anObject [
 	id := table idDataField ifNotNil: [ :idDataField | idDataField accessor valueIn: anObject].
 	id isNil 
 	ifTrue: 
-		[proxy _id: (self allocateIDFor: anObject in: table)]
+		[proxy _id: (self allocateIDFor: proxy in: table)]
 	ifFalse: 
 		[((self classCacheFor: anObject class) includesKey: id) ifTrue: [self error: 'attempt to store object of class <1d> with duplicate ID <2p>' << {anObject class. id}].
 		proxy _id: id].
@@ -840,12 +841,6 @@ SSWReStore >> deleteProxy: aProxydObject [
 	statement exec; close.
 
 	self transaction addDeletedObject: aProxydObject
-]
-
-{ #category : 'proxy manipulation' }
-SSWReStore >> deregisterProxy: anSSWDBObjectProxy [
-
-	self uncacheObject: anSSWDBObjectProxy
 ]
 
 { #category : 'class maintenance' }
@@ -1339,10 +1334,10 @@ SSWReStore >> isDebugging: aBoolean [
 	isDebugging := aBoolean
 ]
 
-{ #category : 'transaction management' }
-SSWReStore >> isInCurrentTransaction: anObject [
+{ #category : 'testing' }
+SSWReStore >> isProxyDirty: anSSWDBProxy [
 
-	^self transaction includesProxiedObject: anObject
+	^self hasTransaction and: [self transaction isProxyDirty: anSSWDBProxy]
 ]
 
 { #category : 'testing' }
@@ -1383,8 +1378,7 @@ SSWReStore >> leaveDebugMode [
 { #category : 'proxy manipulation' }
 SSWReStore >> markProxyDirty: aDBProxy [
 
-	aDBProxy _setDirty.
-	self transaction currentReferencedObjects add: aDBProxy
+	self transaction markProxyDirty: aDBProxy
 ]
 
 { #category : 'connection' }
@@ -1724,7 +1718,7 @@ SSWReStore >> refreshAllObjects [
 	"Patched for issue 120-010 (revised)"
 
 	self transactionCritical:
-		[self softRollbackAndSwap.
+		[self softRollback.
 		self proxyCache keysAndValuesDo: 
 			[ :class :proxies | 
 			(self isSystemClass: class) ifFalse:
@@ -1787,22 +1781,11 @@ SSWReStore >> refreshProxyIfUpdated: anSSWDBObjectProxy [
 		ifFalse: [false]
 ]
 
-{ #category : 'proxy manipulation' }
-SSWReStore >> registerProxy: anSSWDBObjectProxy [
+{ #category : 'removing' }
+SSWReStore >> removeFromTransaction: aDBProxy [
 
-	self cacheObject: anSSWDBObjectProxy
-]
-
-{ #category : 'proxy manipulation' }
-SSWReStore >> removeFromTransaction: aProxy [
-
-	self transaction removeProxy: aProxy
-]
-
-{ #category : 'proxy manipulation' }
-SSWReStore >> removeProxiedObjectFromTransaction: anObject [
-
-	self hasTransaction ifTrue: [self transaction activeProxiesMap removeKey: anObject ifAbsent: []]
+	self transaction removeProxy: aDBProxy.
+	aDBProxy _disarmWriteBarrier
 ]
 
 { #category : 'class maintenance' }
@@ -1945,7 +1928,7 @@ SSWReStore >> rollbackTransaction [
 	rolledBack do: [ :each | each onRollback].
 
 	"Implementation of onRollback may cause further objects to be referenced - where this has happened invoke a softRollback to ensure all persistent objects are proxies"
-	self transaction isEmpty ifFalse: [self softRollbackAndSwap].
+	self transaction isEmpty ifFalse: [self softRollback].
 
 	self transaction: previousTransaction ownerTransaction
 ]
@@ -2034,21 +2017,18 @@ SSWReStore >> softRollback [
 
 	Note this does not rollback any changes to these objects - this is the 'soft' part"
 
+	| toUnswap |
+
 	self hasTransaction ifFalse: 
 		["Just ensure we have an up-to-date view of the database"
 		^self connection rollbackTxn].
 
 	self transaction isDumb 
 		ifTrue: [self rollbackTransaction]
-		ifFalse: [self error: 'active transaction - cannot proceed']
+		ifFalse: [self error: 'active transaction - cannot proceed'].
 
-]
-
-{ #category : 'transaction api' }
-SSWReStore >> softRollbackAndSwap [
-
-	self softRollback.
-	self hasTransaction ifTrue: [(SSWDBTransactionProxySwapper newFor: self) unswapAll: self transaction activeProxiesMap values]
+	toUnswap := self transaction swappedProxiesMap values.
+	(SSWDBTransactionProxySwapper newFor: self) unswapAll: toUnswap
 ]
 
 { #category : 'accessing' }
@@ -2332,7 +2312,7 @@ SSWReStore >> translateMessage: aSymbol toFunction: aSQLFunction [
 ]
 
 { #category : 'cache management' }
-SSWReStore >> uncacheObject: aPersistentObjectProxy [
+SSWReStore >> uncacheProxy: aPersistentObjectProxy [
 
 	"Remove the given persistent object proxy to the receiver's cache"
 

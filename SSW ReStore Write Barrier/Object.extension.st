@@ -9,19 +9,31 @@ Object >> dbImmutabilityHandler [
 { #category : '*SSW ReStore Write Barrier' }
 Object >> dbImmutabilityHandler: anObject [
 
-	self propertyAt: #dbImmutabilityHandler put: anObject
+	anObject isNil 
+		ifTrue: [self removePropertyAt: #dbImmutabilityHandler ifAbsent: [ ] ]
+		ifFalse: [self propertyAt: #dbImmutabilityHandler put: anObject]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
 Object >> isDBImmutable: aBoolean [
 
-	self isImmutable: aBoolean
+	self setIsReadOnlyObject: aBoolean
+]
+
+{ #category : '*SSW ReStore Write Barrier' }
+Object >> isDBImmutable: aBoolean handler: anObject [
+
+	self isDBImmutable: aBoolean.
+
+	aBoolean
+		ifTrue: [self dbImmutabilityHandler: anObject]
+		ifFalse: [self dbImmutabilityHandler: nil]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
 Object >> isDBImmutable: aBoolean proxy: aDBProxy [
 
-	self isDBImmutable: aBoolean.
+	self isDBImmutable: aBoolean handler: aDBProxy.
 
 	(aDBProxy _reStore tableForClass: self class) ifNotNil: 
 		[ :table || nestedObjects |
@@ -33,33 +45,25 @@ Object >> isDBImmutable: aBoolean proxy: aDBProxy [
 				ifFalse: [(each targetClass isPersistentBaseClass not and: [each targetClass isDirectlyPersisted]) ifTrue: [nestedObjects add: (each accessor valueIn: self)]]].
 		nestedObjects do:
 			[ :inlinedObj | 
-			inlinedObj ifNotNil: 
-				[ inlinedObj
-					isDBImmutable: aBoolean proxy: aDBProxy;
-					dbImmutabilityHandler: self]]]
+			inlinedObj isDBImmutable: aBoolean proxy: aDBProxy]]
+
+
+
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
-Object >> makeMutableAndAddToTransaction [
+Object >> makeMutableAndMarkDirty [
 
-	self isImmutable ifTrue: 
-		[(self _dbProxyIfNone: [nil]) 
-		ifNil: 
-			[self dbImmutabilityHandler ifNotNil: [ :handler | handler makeMutableAndAddToTransaction].
-			self isDBImmutable: false]
-		ifNotNil: 
-			[ :proxy | 
-			proxy _reStore transactionCritical: 
-				[self isImmutable ifTrue: 
-					[self isDBImmutable: false.
-					proxy _reStore markProxyDirty: proxy]]]]
+	self isImmutable ifTrue: [self dbImmutabilityHandler ifNotNil: [ :handler | handler _makeMutableAndMarkDirty: self]]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
 Object >> modificationForbiddenFor: selector index: index value: value [
 
-	self makeMutableAndAddToTransaction.
-	^self perform: selector withArguments: { index. value }
+	self makeMutableAndMarkDirty.
+	^self isImmutable
+		ifTrue: [ super modificationForbiddenFor: selector index: index value: value ]
+		ifFalse: [ self perform: selector withArguments: { index. value } ]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }

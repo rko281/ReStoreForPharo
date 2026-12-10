@@ -373,7 +373,7 @@ SSWReStoreReadWithComponentsTest >> testRefreshCollection [
 	self assert: testOrder quantity equals: originalQuantity.
 
 	"Following a soft rollback however we should pick it up"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	allCustomers fetch: #orders.
 	self assert: testOrder quantity equals: (originalQuantity * 10)
 ]
@@ -402,13 +402,13 @@ SSWReStoreReadWithComponentsTest >> testRefreshProxyCollection [
 	self assert: testOrder quantity = originalQuantity.
 
 	"If #refreshed we should pick up the change to testCustomer - but not testOrder since we are not fetching this component"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	customers refreshed asOrderedCollection.
 	self assert: testCustomer surname = newName.
 	self assert: testOrder quantity = originalQuantity.
 
 	"asOrderedCollection with the #orders component will now also refresh testOrder"
-	reStore softRollbackAndSwap. "<- needed for write-barrier mode"
+	reStore softRollback. "<- needed for write-barrier mode"
 	(customers include: #orders) asOrderedCollection.
 	self assert: testCustomer surname = newName.
 	self assert: testOrder quantity = (originalQuantity * 10)
@@ -433,7 +433,7 @@ SSWReStoreReadWithComponentsTest >> testRefreshSingleObject [
 	self assert: test name = originalName.
 
 	"Following a soft rollback however we should pick it up"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	allCustomers fetch: #test.
 	self assert: test name = newName
 ]

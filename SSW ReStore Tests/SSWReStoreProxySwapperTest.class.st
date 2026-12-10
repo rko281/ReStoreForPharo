@@ -35,7 +35,7 @@ SSWReStoreProxySwapperTest >> assertIsSwapped: anObject [
 	| proxy |
 
 	self deny: anObject isDBProxy.
-	self assert: (reStore transaction includesProxiedObject: anObject).
+	self assert: (reStore transaction swappedProxiesMap includesKey: anObject).
 	self shouldnt: [proxy := anObject _dbProxyIn: reStore] raise: Error.
 	self assert: proxy _isSwapped
 ]
@@ -47,8 +47,8 @@ SSWReStoreProxySwapperTest >> assertIsUnswapped: anObject [
 	self deny: anObject _isSwapped.
 
 	reStore hasTransaction ifTrue: 
-		[self deny: (reStore transaction includesProxy: anObject).
-		self deny: (reStore transaction activeProxiesMap includesKey: anObject)] "tests for previous error with removeProxy: after unswap"
+		[self deny: (reStore transaction currentReferencedObjects includes: (anObject _dbProxyIn: reStore)).
+		self deny: (reStore transaction swappedProxiesMap includesKey: anObject)] "tests for previous error with removeProxy: after unswap"
 
 ]
 
@@ -98,7 +98,7 @@ SSWReStoreProxySwapperTest >> createTestData [
 SSWReStoreProxySwapperTest >> setUp [
 
 	super setUp.
-	reStore softRollbackAndSwap
+	reStore softRollback
 ]
 
 { #category : 'tests' }
@@ -142,7 +142,7 @@ SSWReStoreProxySwapperTest >> testPersistentComponentCollectionSwapping [
 	| orders |
 
 	orders := customer1 orders.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 
 	self 
 		assertIsUnswapped: orders;
@@ -245,7 +245,7 @@ SSWReStoreProxySwapperTest >> testSwapAll [
 	allOrders := (SimpleProductOrder storedInstancesIn: reStore) asOrderedCollection.
 	self assertAllUnswapped: allOrders.
 	allProducts := (SimpleProduct storedInstancesIn: reStore) asOrderedCollection.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assertAllUnswapped: allProducts.
 
 	"Also test that having already-swapped objects doesn't cause issues"
@@ -265,7 +265,7 @@ SSWReStoreProxySwapperTest >> testSwapAll [
 	"Validate swapped objects have been tracked by abandoing the dumb transaction"
 	self shouldnt: [reStore abandonTransaction] raise: Error.
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assertAllUnswapped: allCustomers.
 	allOrderCollections := allCustomers collect: [ :each | each _proxiedObject orders].
 	self 
@@ -299,14 +299,12 @@ SSWReStoreProxySwapperTest >> testSwapCountEmptyCommit [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	self countSwapsDuring: [ownerTest store].
 
 	self assert: SwapCount equals: 0.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty
+	self assert: reStore transaction size > 100
 ]
 
 { #category : 'tests' }
@@ -316,14 +314,12 @@ SSWReStoreProxySwapperTest >> testSwapCountEmptyRollback [
 
 	reStore swapAll.
 
-	self assert: (activeCount := reStore transaction activeProxiesMap size) > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: (activeCount := reStore transaction size) > 100.
 
 	self countSwapsDuring: [ownerTest rollback].
 
 	self assert: SwapCount equals: 18.
-	self assert: reStore transaction activeProxiesMap size equals: activeCount - 18.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size equals: activeCount - 18
 
 ]
 
@@ -332,14 +328,12 @@ SSWReStoreProxySwapperTest >> testSwapCountEmptyTransactionCommit [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	self countSwapsDuring: [reStore evaluateAsTransaction: [self yourself]].
 
 	self assert: SwapCount equals: 0.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100
 
 ]
 
@@ -348,8 +342,7 @@ SSWReStoreProxySwapperTest >> testSwapCountEmptyTransactionRollback [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	self countSwapsDuring: 
 		[reStore
@@ -357,8 +350,7 @@ SSWReStoreProxySwapperTest >> testSwapCountEmptyTransactionRollback [
 			rollbackTransaction].
 
 	self assert: SwapCount equals: 0.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100
 
 ]
 
@@ -367,16 +359,13 @@ SSWReStoreProxySwapperTest >> testSwapCountSingleCommit [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	ownerTest name: 'x'.
-	self assert: reStore transaction currentReferencedObjects size equals: 1.
 	self countSwapsDuring: [ownerTest store].
 
 	self assert: SwapCount equals: 0.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100
 
 ]
 
@@ -387,16 +376,13 @@ SSWReStoreProxySwapperTest >> testSwapCountSingleRollback [
 
 	reStore swapAll.
 
-	self assert: (activeCount := reStore transaction activeProxiesMap size) > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: (activeCount := reStore transaction size) > 100.
 
 	ownerTest name: 'x'.
-	self assert: reStore transaction currentReferencedObjects size equals: 1.
 	self countSwapsDuring: [ownerTest rollback].
 
 	self assert: SwapCount equals: 18.
-	self assert: reStore transaction activeProxiesMap size equals: activeCount - 18.
-	self assert: reStore transaction currentReferencedObjects isEmpty
+	self assert: reStore transaction size equals: activeCount - 18
 ]
 
 { #category : 'tests' }
@@ -404,18 +390,15 @@ SSWReStoreProxySwapperTest >> testSwapCountSingleTransactionCommit [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	self countSwapsDuring: 
 		[reStore beginTransaction.
 		ownerTest name: 'x'.
-		self assert: reStore transaction currentReferencedObjects size equals: 1.
 		reStore commitTransaction].
 
 	self assert: SwapCount equals: 0.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100
 
 ]
 
@@ -424,18 +407,15 @@ SSWReStoreProxySwapperTest >> testSwapCountSingleTransactionRollback [
 
 	reStore swapAll.
 
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100.
 
 	self countSwapsDuring: 
 		[reStore beginTransaction.
 		ownerTest name: 'x'.
-		self assert: reStore transaction currentReferencedObjects size equals: 1.
 		reStore rollbackTransaction].
 
 	self assert: SwapCount equals: 1.
-	self assert: reStore transaction activeProxiesMap size > 100.
-	self assert: reStore transaction currentReferencedObjects isEmpty.
+	self assert: reStore transaction size > 100
 
 ]
 
@@ -452,7 +432,7 @@ SSWReStoreProxySwapperTest >> testSwapObjectsAndCollections [
 	sampleOrder := orders _proxiedObject anyOne.
 	self assertIsUnswapped: sampleOrder.
 	product := sampleOrder _proxiedObject product.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assertIsUnswapped: product.
 
 	self assertIsUnswapped: ownerTest.
@@ -483,7 +463,7 @@ SSWReStoreProxySwapperTest >> testSwapObjectsAndCollectionsWithSwappedObject [
 	sampleOrder := orders _proxiedObject anyOne.
 	self assertIsUnswapped: sampleOrder.
 	product := sampleOrder _proxiedObject product.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assertIsUnswapped: product.
 	
 	reStore swapAll: {customer1. product} using: SSWDBProxyAndCollectionsSwapper.
@@ -505,7 +485,7 @@ SSWReStoreProxySwapperTest >> testSwapObjectsOnly [
 	sampleOrder := orders _proxiedObject anyOne.
 	self assertIsUnswapped: sampleOrder.
 	product := sampleOrder _proxiedObject product.
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assertIsUnswapped: product.
 
 	self assertIsUnswapped: ownerTest.

@@ -329,18 +329,18 @@ SSWReStoreRefreshTest >> test31 [
 	self assert: (inst1 ownedOrdered first == test1).
 	self assert: (test1 name = origName).
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self usesVersioning ifTrue: [self assert: (test1 _version = ver1)].
 
 	"Re-read; test1 should now be updated"
 	inst1 ownedOrdered _forgetProxiedObject.
 	self assert: (test1 name = origName).
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assert: (inst1 ownedOrdered first == test1).	"<< will re-read ordered"
 	self assert: (test1 name = 'ownedMod').
 	self usesVersioning ifTrue: 
-		[reStore softRollbackAndSwap.
+		[reStore softRollback.
 		self assert: (test1 _version = (ver1 + 1))]
 ]
 
@@ -368,11 +368,11 @@ SSWReStoreRefreshTest >> test32 [
 	self assert: (test1 name = 'ordered1').
 
 	"Rollback and re-read; test1 should now be updated"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	inst1 ordered _forgetProxiedObject.
 	self assert: (test1 name = 'ordered1').
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assert: (inst1 ordered first == test1).	"<< will re-read ordered"
 	self assert: (test1 name = 'ordered1mod')
 ]
@@ -404,7 +404,7 @@ SSWReStoreRefreshTest >> test33 [
 	self deny: (inst2 ownedOrdered anySatisfy: [ :e | e name = 'testA2']).
 
 	"Rollback then touch one"
-	reStore2 softRollbackAndSwap.
+	reStore2 softRollback.
 	inst2 ownedOrdered _proxiedObject "<-collection proxies now swap their elements when touched, need to avoid this for this test" last name.
 
 	"Read them"
@@ -415,7 +415,7 @@ SSWReStoreRefreshTest >> test33 [
 	self deny: (inst2 ownedOrdered last name = 'testA2').
 
 	"Untouch and re-read"
-	reStore2 softRollbackAndSwap.
+	reStore2 softRollback.
 	(Test storedInstancesIn: reStore2) asOrderedCollection.
 
 	"Should now have picked up the change"
@@ -450,7 +450,7 @@ SSWReStoreRefreshTest >> test34 [
 	self deny: (inst2 ordered anySatisfy: [ :e | e name = 'testB2']).
 
 	"Rollback then touch one"
-	reStore2 softRollbackAndSwap.
+	reStore2 softRollback.
 	inst2 ordered _proxiedObject "<-collection proxies now swap their elements when touched, need to avoid this for this test" last name.
 
 	"Read them"
@@ -461,7 +461,7 @@ SSWReStoreRefreshTest >> test34 [
 	self deny: (inst2 ordered last name = 'testB2').
 
 	"Untouch and re-read"
-	reStore2 softRollbackAndSwap.
+	reStore2 softRollback.
 	(Test storedInstancesIn: reStore2) asOrderedCollection.
 
 	"Should now have picked up the change"
@@ -487,7 +487,7 @@ SSWReStoreRefreshTest >> test35 [
 	self assert: (inst2 number = 123).
 
 	"Rollback and refresh - shouldn't do anything as no change"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	(OwnerTest storedInstancesIn: reStore) asOrderedCollection first.
 	self assert: (inst1 name = 'owner').
 	self assert: (inst1 number = 123).
@@ -499,7 +499,7 @@ SSWReStoreRefreshTest >> test35 [
 	self refreshDelay.
 
 	"Rollback, touch and refresh - shouldn't do anything due to touch"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	inst1 name.
 	(OwnerTest storedInstancesIn: reStore) asOrderedCollection first.
 	self assert: (inst1 name = 'owner').
@@ -507,7 +507,7 @@ SSWReStoreRefreshTest >> test35 [
 	self assert: (inst1 name == name1).
 
 	"Rollback and refresh - should update, but only number"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	(OwnerTest storedInstancesIn: reStore) asOrderedCollection first.
 	self assert: (inst1 name = 'owner').
 	self assert: (inst1 number = 987).
@@ -549,7 +549,7 @@ SSWReStoreRefreshTest >> test40QueryingShouldRefresh [
 				collect: [ :each | each number]) asSortedCollection asArray = #(1 2 3 4 5 6 7 8 9 10)).
 
 	"Rollback - they'll then refresh themselves when their row is brought in"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 
 	"...but for fun, we'll touch a couple of them"
 	realInsts first name.
@@ -561,7 +561,7 @@ SSWReStoreRefreshTest >> test40QueryingShouldRefresh [
 				collect: [ :each | each number]) asSortedCollection asArray = #(1 2 13 14 15 16 17 18 19 20)).
 
 	"And finally we'll refresh 'em all"
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 
 	self assert:
 		(((insts
@@ -656,7 +656,7 @@ SSWReStoreRefreshTest >> testRefreshWithOnRollback [
 	owner := (OwnerTest storedInstancesIn: reStore) asOrderedCollection first.
 	owner owned: (OwnedTest new name: 'owned'; owner: owner; yourself); store.
 
-	reStore softRollbackAndSwap.
+	reStore softRollback.
 	self assert: owner isDBProxy.	
 	owned := owner owned.
 	self assert: owned isDBProxy.

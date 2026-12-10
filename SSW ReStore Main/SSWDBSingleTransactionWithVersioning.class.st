@@ -106,7 +106,7 @@ SSWDBSingleTransactionWithVersioning >> refreshAndRollforward [
 
 	self proxyCommitFailures do: 
 		[ :obj |
-		(self activeProxiesMap at: obj) _refreshAndRollforward ifFalse: [self currentReferencedObjects remove: obj]]
+		(self swappedProxiesMap at: obj) _refreshAndRollforward ifFalse: [self currentReferencedObjects remove: obj]]
 ]
 
 { #category : 'actions' }
@@ -117,9 +117,7 @@ SSWDBSingleTransactionWithVersioning >> rollbackAndRefresh [
 	self ensureHasFailedCommit.
 	
 	failures := self proxyCommitFailures.
-	self currentReferencedObjects: self activeProxiesMap values. 
-	self activeProxiesMap: IdentityDictionary new.
-
+	self currentReferencedObjects: self swappedProxiesMap values. 
 	self rollback.
 
 	failures do: [ :each | each _forgetProxiedObject]

@@ -22,9 +22,9 @@ Object >> _checkHasChangedIn: aReStore [
 { #category : '*SSW ReStore Main' }
 Object >> _commitIn: aReStore [
 
-	(aReStore ensureIsActiveInCurrentTransaction: self) ifFalse: 
-		"isValidForPersistence test excludes base object types (String, Number etc.)"
-		[self isValidForPersistence ifFalse: [self storeInAnsweringProxy: aReStore]]
+	"Same as _ensureActiveIn: for non-proxies"
+
+	self _ensureActiveIn: aReStore
 ]
 
 { #category : '*SSW ReStore Main' }
@@ -76,19 +76,21 @@ Object >> _dbProxyReStore [
 ]
 
 { #category : '*SSW ReStore Main' }
-Object >> _ensureActiveIn: anSSWReStore [
+Object >> _ensureActiveIn: aReStore [
 
 	"Ensure that the receiver is 'active' in the given ReStore 
-	'active' means persistent in anSSWReStore, and present and active in the current transaction"
+	'active' means persistent in aReStore, and present and active in the current transaction"
 
-	^(self isValidForPersistence or: [anSSWReStore ensureIsActiveInCurrentTransaction: self]) ifFalse: [self storeInAnsweringProxy: anSSWReStore]
+	(aReStore ensureIsActiveInCurrentTransaction: self) ifFalse: 
+		"isValidForPersistence test excludes base object types (String, Number etc.)"
+		[self isValidForPersistence ifFalse: [self storeInAnsweringProxy: aReStore]]
 ]
 
 { #category : '*SSW ReStore Main' }
 Object >> _ensurePersistentIn: anSSWReStore [
 
 	"Ensure that the receiver is persistent in the given ReStore.
-	When received by a non-proxy object, the receiver is either non-persistent (store it) or already in the current transaction (ensure it is active, otherwise do nothing)"
+	When received by a non-proxy object, the receiver is either non-persistent (store it) or in the current transaction (already persistent - do nothing)"
 
 	(self isValidForPersistence or: [(self _dbProxyIn: anSSWReStore ifNone: [nil]) notNil]) ifFalse: [self storeInAnsweringProxy: anSSWReStore]
 ]
@@ -207,10 +209,10 @@ Object >> _refreshWithContentsIfUpdated [
 { #category : '*SSW ReStore Main' }
 Object >> _rollbackIn: aReStore [
 
-	"Previously only be sent when all proxied objects have been swapped out to their proxy,
+	"Previously only sent when all proxied objects have been swapped out to their proxy,
 	Under write-barrier system the receiver may be active (swapped) but not active (dirty) in the current transaction"
 
-	aReStore ensureIsActiveInCurrentTransaction: self
+	(aReStore ensureIsActiveInCurrentTransaction: self) ifNil: [self error: 'invalid proxy state']
 ]
 
 { #category : '*SSW ReStore Main' }
@@ -513,7 +515,7 @@ Object >> storeInAnsweringProxy: anSSWReStore [
 	Return the new proxy (intended for privileged code only)"
 	
 	^(anSSWReStore createProxyForNewObject: self)
-		_referenced;
+		_markDirty;
 		yourself
 ]
 

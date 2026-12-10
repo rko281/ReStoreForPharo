@@ -80,8 +80,7 @@ SSWDBOwnedCollectionProxy >> _postCommitChanges [
 
 	super _postCommitChanges.
 
-	self 
-		_clearDirty;
+	self
 		_setPersistent;
 		_acquireCopyCollection
 ]
@@ -105,7 +104,7 @@ SSWDBOwnedCollectionProxy >> _prepareToCommitPhase1 [
 	added := added reject: [ :each | each isNil].
 
 	added isEmpty ifFalse:
-		[owner __ensureActive.
+		[owner _markDirty.
 		added do: 
 			[ :each | 
 			each _ensureActiveIn: reStore.

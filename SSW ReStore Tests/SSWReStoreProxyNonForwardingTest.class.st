@@ -104,7 +104,7 @@ SSWReStoreProxyNonForwardingTest >> prePreemptDuring: aBlock [
 { #category : 'helpers' }
 SSWReStoreProxyNonForwardingTest >> preemptAndSwapProxy: aProxy before: actionBlock [
 
-	self do: [aProxy _swap] beforeTransactionCriticalIn: actionBlock
+	self do: [reStore hasTransaction ifFalse: [reStore beginDumbTransaction]. aProxy _swap] beforeTransactionCriticalIn: actionBlock
 ]
 
 { #category : 'helpers' }

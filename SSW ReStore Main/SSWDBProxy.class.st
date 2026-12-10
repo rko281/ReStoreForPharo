@@ -13,7 +13,6 @@ Class {
 	],
 	#classVars : [
 		'IsDeletedMask',
-		'IsDirtyMask',
 		'IsPersistentMask',
 		'IsSwappedMask'
 	],
@@ -26,8 +25,7 @@ SSWDBProxy class >> initialize [
 
 	IsSwappedMask := 1.
 	IsPersistentMask := 2.
-	IsDeletedMask := 4.
-	IsDirtyMask := 8
+	IsDeletedMask := 4
 ]
 
 { #category : 'instance creation' }
@@ -41,35 +39,12 @@ SSWDBProxy class >> new [
 		yourself
 ]
 
-{ #category : 'actions-internal' }
-SSWDBProxy >> __ensureActive [
-
-	"Check if the receiver is in its reStore's current transaction. If not, add it to the transaction
-
-	c.f. _ensureActiveIn:, which is a distinct method sent only by objects external to the proxy mechanism.
-	__ensureActive is sent internally within the proxy mechanism, 
-	hence the receipt of the message cannot be taken as a guarantee of non-activity"
-
-	self _isSwapped ifTrue: [^self __referenced].
-
-	proxiedObject == nil ifTrue: [self _recoverProxiedObject].
-
-	(reStore transaction includesProxy: self) ifFalse: [self _referenced]
-]
-
 { #category : 'accessing' }
 SSWDBProxy >> __proxiedObject: anObject [
 
 	"Private - Guaranteed direct assignment with no additional functionality - do not override"
 	
 	proxiedObject := anObject
-]
-
-{ #category : 'actions-internal' }
-SSWDBProxy >> __referenced [
-
-	self _setDirty.
-	reStore addToTransaction: self
 ]
 
 { #category : 'actions-internal' }
@@ -81,7 +56,13 @@ SSWDBProxy >> _abandonChanges [
 { #category : 'actions-internal' }
 SSWDBProxy >> _armWriteBarrier [
 
-	proxiedObject isNil ifFalse: [proxiedObject isDBImmutable: true proxy: self]
+	self _armWriteBarrier: true
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _armWriteBarrier: aBoolean [
+
+	proxiedObject isDBImmutable: aBoolean proxy: self
 ]
 
 { #category : 'accessing' }
@@ -116,12 +97,6 @@ SSWDBProxy >> _clearDeleted [
 	"Private - Clear deleted status"
 
 	flags := flags maskClear: IsDeletedMask
-]
-
-{ #category : 'actions-internal' }
-SSWDBProxy >> _clearDirty [
-
-	flags := flags maskClear: IsDirtyMask
 ]
 
 { #category : 'actions-internal' }
@@ -160,7 +135,7 @@ SSWDBProxy >> _commitIn: anSSWReStore [
 
 	self validateReStore: anSSWReStore.
 
-	self _isRecovered ifTrue: [self _referenced]
+	self _isRecovered ifTrue: [self _markDirty]
 ]
 
 { #category : 'non forwarding' }
@@ -213,6 +188,12 @@ SSWDBProxy >> _debugPrintString [
 ]
 
 { #category : 'actions-internal' }
+SSWDBProxy >> _disarmWriteBarrier [
+
+	self _armWriteBarrier: false
+]
+
+{ #category : 'actions-internal' }
 SSWDBProxy >> _ensureActiveIn: anSSWReStore [
 
 	"Ensure that the receiver is 'active' in the given ReStore 
@@ -225,7 +206,7 @@ SSWDBProxy >> _ensureActiveIn: anSSWReStore [
 
 	proxiedObject == nil ifTrue: [self _recoverProxiedObject].
 
-	self _referenced
+	self _markDirty
 ]
 
 { #category : 'actions-internal' }
@@ -282,7 +263,7 @@ SSWDBProxy >> _forgetProxiedObject [
 
 	"Dispose of the reference to the receiver's proxiedObject"
 
-	reStore removeProxiedObjectFromTransaction: proxiedObject.
+	self _isSwapped ifTrue: [reStore removeFromTransaction: self].
 	proxiedObject := nil
 ]
 
@@ -306,7 +287,7 @@ SSWDBProxy >> _hasChanged [
 	actually changed, then the receiver will next be sent _prepareToCommit. 
 	Subclasses may take advantage by caching some of the work done here"
 
-	^self _isDirty and: [self _checkHasChanged]
+	^self _checkHasChanged
 ]
 
 { #category : 'testing' }
@@ -323,10 +304,10 @@ SSWDBProxy >> _isDeleted [
 	^flags anyMask: IsDeletedMask
 ]
 
-{ #category : 'actions-internal' }
+{ #category : 'testing' }
 SSWDBProxy >> _isDirty [
 
-	^flags anyMask: IsDirtyMask
+	^reStore isProxyDirty: self
 ]
 
 { #category : 'testing' }
@@ -369,6 +350,27 @@ SSWDBProxy >> _lazyRefreshIn: aReStore [
 	self _lazyRefresh
 ]
 
+{ #category : 'actions-internal' }
+SSWDBProxy >> _makeMutableAndMarkDirty: anObject [
+
+	reStore transactionCritical: 
+		[anObject == proxiedObject ifFalse: [anObject isDBImmutable: false].
+		proxiedObject isImmutable ifTrue: 
+			[self 
+				_disarmWriteBarrier;
+				_markDirty]]
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _markDirty [
+
+	self _isSwapped ifFalse: 
+		[proxiedObject == nil ifTrue: [self _recoverProxiedObject].
+		^self _swap _markDirty].
+
+	reStore markProxyDirty: self
+]
+
 { #category : 'accessing' }
 SSWDBProxy >> _newProxiedObject: anObject [
 
@@ -384,8 +386,14 @@ SSWDBProxy >> _postCommitChanges [
 	"The receiver's changes have been successfully committed.
 	Carry out any necessary internal updates"
 
-	self _clearDirty.
-	self _isDeleted ifFalse: [ reStore addToTransaction: self ]
+	self _armWriteBarrier: self _isDeleted not
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _postSwap [
+
+	"To handle the situation where the receiver has been updated by another process between swap and immutability being imposed, we consider all newly-swapped proxies to be potentially dirty"
+	reStore markProxyDirty: self
 ]
 
 { #category : 'actions-internal' }
@@ -394,6 +402,12 @@ SSWDBProxy >> _postSwapReferences [
 	"Carry out any tidying up actions required after a _swapReferences"
 
 	^self
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _postUnswap [
+
+	"Usually a no-op but here for consistency with _postSwap"
 ]
 
 { #category : 'actions-internal' }
@@ -414,11 +428,15 @@ SSWDBProxy >> _preSwapReferences [
 
 { #category : 'actions-internal' }
 SSWDBProxy >> _preUnswap [
+
 	| newFlags |
+
+	reStore removeFromTransaction: self.
+	
 	newFlags := flags bitAnd: -2.	"IsSwappedMask bitInvert"
 	newFlags == flags
 		ifTrue: [self error: 'Attempt to unswap ' , self _typeAndIDString , ' which has not been swapped'].
-	flags := newFlags.
+	flags := newFlags
 ]
 
 { #category : 'actions-internal' }
@@ -520,27 +538,6 @@ SSWDBProxy >> _recoveredProxiedObject [
 	^proxiedObject
 ]
 
-{ #category : 'actions-internal' }
-SSWDBProxy >> _referenced [
-
-	"This message is sent by clients of the receiver which access the proxiedObject directly,
-	but wish such accesses to be notified to interested parties in the same way as a DNU send.
-
-	Carry out the same notifications as occur during the receiver's implementation of DNU"
-
-	| me |
-
-	"Unless the receiver is new, swap references to the receiver and proxiedObject.
-	From hereon, must use me instead of self, and not reference inst vars directly"
-	self _isPersistent
-		ifTrue: [me := self _swap]
-		ifFalse: [me := self].
-
-	me __referenced.
-	
-	^me
-]
-
 { #category : 'actions-refresh' }
 SSWDBProxy >> _refresh [
 
@@ -600,9 +597,7 @@ SSWDBProxy >> _rollbackChanges [
 	"Forget changes to the receiver.
 	By default, this is done by forgetting about the proxiedObject (forcing a re-read)"
 	
-	self 
-		_clearDirty;
-		_forgetProxiedObject
+	self _forgetProxiedObject
 ]
 
 { #category : 'actions-internal' }
@@ -612,7 +607,7 @@ SSWDBProxy >> _rollbackIn: aReStore [
 
 	self validateReStore: aReStore.
 
-	self _isRecovered ifTrue: [self _referenced]
+	self _isRecovered ifTrue: [self _markDirty]
 ]
 
 { #category : 'actions-internal' }
@@ -621,12 +616,6 @@ SSWDBProxy >> _setDeleted [
 	"Private - Set the receiver's state to mark it as deleted from the database (assuming the commit completes)"
 
 	flags := flags maskSet: IsDeletedMask
-]
-
-{ #category : 'actions-internal' }
-SSWDBProxy >> _setDirty [
-
-	flags := flags maskSet: IsDirtyMask
 ]
 
 { #category : 'actions-internal' }
@@ -679,9 +668,10 @@ SSWDBProxy >> _setUnswapped [
 { #category : 'actions-internal' }
 SSWDBProxy >> _swap [
 
-	^self
-		_preSwap;
-		_swapReferences
+	self _preSwap.
+	^self _swapReferences
+		_postSwap;
+		yourself
 ]
 
 { #category : 'actions-internal' }
@@ -711,13 +701,7 @@ SSWDBProxy >> _swapReferences [
 	me := proxiedObject.
 	him := self.
 
-	proxiedObject isImmutable 
-	ifTrue: 
-		[proxiedObject isImmutable: false.
-		 proxiedObject become: self.
-		him isImmutable: true ]
-	ifFalse: 
-		[ proxiedObject become: self].
+	proxiedObject become: self.
 
 	me _setProxiedObject: him.
 	me _postSwapReferences.
@@ -749,9 +733,10 @@ SSWDBProxy >> _unstore [
 { #category : 'actions-internal' }
 SSWDBProxy >> _unswap [
 
-	^self 
-		_preUnswap;
-		_swapReferences
+	self _preUnswap.
+	^self _swapReferences
+		_postUnswap;
+		yourself
 ]
 
 { #category : 'forwarding' }
