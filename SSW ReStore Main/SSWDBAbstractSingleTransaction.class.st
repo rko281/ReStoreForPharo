@@ -343,9 +343,12 @@ SSWDBAbstractSingleTransaction >> prepareToCommit [
 		self nextCollectionPhase.
 		currentObjects do: [ :proxy |
 			(changed includes: proxy) ifFalse: [
-				proxy _hasChanged ifTrue: [
+				proxy _hasChanged 
+				ifTrue: [
 					changed add: proxy.
-					proxy _prepareToCommitPhase1 ifTrue: [ needingPhase2 add: proxy ] ] ] ].
+					proxy _prepareToCommitPhase1 ifTrue: [ needingPhase2 add: proxy ] ]
+				ifFalse: 
+					[ proxy _armWriteBarrier ] ] ].
 		needingPhase2 do: [ :each | each _prepareToCommitPhase2 ] ].
 
 	self changedObjects: changed.

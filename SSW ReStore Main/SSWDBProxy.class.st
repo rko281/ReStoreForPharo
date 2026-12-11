@@ -334,6 +334,12 @@ SSWDBProxy >> _isSwapped [
 	^flags anyMask: IsSwappedMask
 ]
 
+{ #category : 'testing' }
+SSWDBProxy >> _isWriteBarrierArmed [
+
+	^proxiedObject notNil and: [proxiedObject isImmutable]
+]
+
 { #category : 'actions-refresh' }
 SSWDBProxy >> _lazyRefresh [
 
@@ -364,11 +370,12 @@ SSWDBProxy >> _makeMutableAndMarkDirty: anObject [
 { #category : 'actions-internal' }
 SSWDBProxy >> _markDirty [
 
-	self _isSwapped ifFalse: 
-		[proxiedObject == nil ifTrue: [self _recoverProxiedObject].
-		^self _swap _markDirty].
+	"The usual case"
+	self _isSwapped ifTrue: [^reStore markProxyDirty: self].
 
-	reStore markProxyDirty: self
+	"store/unstore/rollback/refresh of unswapped object"
+	proxiedObject isNil ifTrue: [self _recoverProxiedObject].
+	^self _swap "includes mark dirty"
 ]
 
 { #category : 'accessing' }
@@ -393,7 +400,9 @@ SSWDBProxy >> _postCommitChanges [
 SSWDBProxy >> _postSwap [
 
 	"To handle the situation where the receiver has been updated by another process between swap and immutability being imposed, we consider all newly-swapped proxies to be potentially dirty"
-	reStore markProxyDirty: self
+	reStore 
+		addToTransaction: self;
+		markProxyDirty: self
 ]
 
 { #category : 'actions-internal' }

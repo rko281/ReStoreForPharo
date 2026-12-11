@@ -302,8 +302,7 @@ SSWReStore >> addClasses: aCollection [
 { #category : 'adding' }
 SSWReStore >> addToTransaction: aDBProxy [
 
-	self transaction addProxy: aDBProxy.
-	aDBProxy _armWriteBarrier
+	self transaction addProxy: aDBProxy
 ]
 
 { #category : 'initialize/release' }
