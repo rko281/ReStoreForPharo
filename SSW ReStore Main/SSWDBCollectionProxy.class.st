@@ -48,12 +48,6 @@ SSWDBCollectionProxy >> _forceRefreshWithContents [
 		ifFalse: [#()]
 ]
 
-{ #category : 'testing' }
-SSWDBCollectionProxy >> _isNew [
-
-	^false
-]
-
 { #category : 'accessing' }
 SSWDBCollectionProxy >> _owner [
 

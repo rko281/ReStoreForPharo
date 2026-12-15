@@ -426,13 +426,13 @@ SSWReStore >> cachedObjectOfClass: aClass withID: aRawID ifAbsent: aBlock [
 
 { #category : 'cache management' }
 SSWReStore >> cachedObjectOfClass: aClass withID: aRawID 
-	ifAbsent: absentBlock ifUnrecovered: unrecoveredBlock ifUntouched: untouchedBlock [
+	ifAbsent: absentBlock ifUnrecovered: unrecoveredBlock ifUntouched: untouchedBlock ifUnchanged: unchangedBlock [
 
 	"Return the cached object (which may actually a proxy) of the given class with the given unique ID (raw value as read from database; may need reifying).
 	If none is found, evaluate absentBlock.
 	If an unrecovered proxy, evaluate unrecoveredBlock with it.
-	If a recovered but not 'touched' proxy, evaluate untouchedBlock with it.
-	A proxy is considered 'touched' if it has been sent a message since the last abort"
+	If a recovered but not 'touched' proxy (not swapped), evaluate untouchedBlock with it.
+	If a recovered and 'touched' but not changed proxy (not dirty), evaluate unchangedBlock with it"
 	
 	^self transactionCritical:
 		[(self cachedObjectOfClass: aClass withID: aRawID ifAbsent: [nil])
@@ -440,10 +440,13 @@ SSWReStore >> cachedObjectOfClass: aClass withID: aRawID
 			[absentBlock value]
 		ifNotNil:
 			[ :proxy |
-			proxy isDBProxy ifTrue:
+			proxy isDBProxy 
+			ifTrue:
 				[proxy _isRecovered 
 					ifTrue: [untouchedBlock value: proxy]
-					ifFalse: [unrecoveredBlock value: proxy]].
+					ifFalse: [unrecoveredBlock value: proxy]]
+			ifFalse: 
+				[(proxy _dbProxyIn: self ifNone: [nil]) ifNotNil: [ :actualProxy | actualProxy _isDirty ifFalse: [unchangedBlock value: actualProxy]]].
 			proxy]]
 ]
 
@@ -822,6 +825,7 @@ SSWReStore >> deferredObjectOfClass: aClass withID: anInteger version: versionIn
 		ifAbsent: [self createProxyForObjectOfClass: aClass withID: anInteger]
 		ifUnrecovered: [ :proxy | proxy]
 		ifUntouched: [ :proxy | proxy _version < versionInteger ifTrue: [proxy _forgetProxiedObject]. proxy]
+		ifUnchanged: [  :proxy | "do nothing - can't _forgetProxiedObject on a swapped proxy" ]
 ]
 
 { #category : 'read/write objects' }
@@ -1480,8 +1484,8 @@ SSWReStore >> objectFromRow: aDatabaseRow table: anSSWDBTable [
 
 	"Return the proxyd object represented by the given row from the given table.
 	If the required proxy object is not in the cache, create it.
-	If the object is already recovered, refresh it from the row if it's not been changed in the image"
-	
+	If the object is already recovered, refresh it from the row if it's not been touched or changed in the image"
+
 	^(aDatabaseRow lookupIDField: anSSWDBTable idField) ifNotNil: 
 		[ :id | 
 		self 
@@ -1489,7 +1493,8 @@ SSWReStore >> objectFromRow: aDatabaseRow table: anSSWDBTable [
 			withID: id 
 			ifAbsent: [self createProxyForRow: aDatabaseRow fromTable: anSSWDBTable withID: id]
 			ifUnrecovered: [ :proxy | anSSWDBTable recoverInstanceFromRow: aDatabaseRow into: proxy]
-			ifUntouched: [ :proxy | proxy _refreshFromRow: aDatabaseRow table: anSSWDBTable]]
+			ifUntouched: [ :proxy | proxy _refreshFromRow: aDatabaseRow table: anSSWDBTable]
+			ifUnchanged: [ :proxy | proxy _refreshFromRow: aDatabaseRow table: anSSWDBTable]]
 ]
 
 { #category : 'accessing' }
@@ -1914,22 +1919,22 @@ SSWReStore >> rollbackAndRefreshTransaction [
 { #category : 'transaction api' }
 SSWReStore >> rollbackTransaction [
 
-	| rolledBack previousTransaction |
+	| rolledBack |
 
 	self hasTransaction ifFalse: [self error: 'No transaction to rollback'].
 
-	previousTransaction := self transaction.
 	self transactionCritical:
 		[rolledBack := self transaction rollback.
-		self transaction: (SSWDBDumbTransaction new begin; yourself).
 		self connection rollbackTxn].
 
-	rolledBack do: [ :each | each onRollback].
+	rolledBack isEmpty ifFalse: 
+		["rolledBack contains actual rolled-back objects however their proxies are now unswapped, i.e. we have privileged direct references"
+		rolledBack do: [ :each | each onRollback].
 
-	"Implementation of onRollback may cause further objects to be referenced - where this has happened invoke a softRollback to ensure all persistent objects are proxies"
-	self transaction isEmpty ifFalse: [self softRollback].
+		"onRollback may have caused some rolled-back objects to be re-swapped; where this has happened rolledBack will now contain that object's proxy - unswap these"
+		self unswapAll: (rolledBack select: [ :each | each isDBProxy])].
 
-	self transaction: previousTransaction ownerTransaction
+	self transaction: self transaction ownerTransaction
 ]
 
 { #category : 'querying' }

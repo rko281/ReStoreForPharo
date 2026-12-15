@@ -56,6 +56,12 @@ SSWDBOwnedMultiValueCacheDictionarySpec >> hasCollection: updatedCollection anyA
 	^false
 ]
 
+{ #category : 'testing' }
+SSWDBOwnedMultiValueCacheDictionarySpec >> isMultiValue [
+
+	^true
+]
+
 { #category : 'helpers' }
 SSWDBOwnedMultiValueCacheDictionarySpec >> newCollectionWrapper [
 

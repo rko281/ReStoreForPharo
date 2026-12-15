@@ -35,7 +35,7 @@ SSWDBAbstractSingleTransaction >> abandon [
 { #category : 'actions' }
 SSWDBAbstractSingleTransaction >> addDeletedObject: aDBProxy [
 
-	^self deletedObjects add: aDBProxy
+	^self deletedObjects add: (aDBProxy _isSwapped ifTrue: [aDBProxy] ifFalse: [aDBProxy _proxiedObject])
 ]
 
 { #category : 'operations' }
@@ -254,7 +254,7 @@ SSWDBAbstractSingleTransaction >> ensureIsActive: anObject [
 { #category : 'testing' }
 SSWDBAbstractSingleTransaction >> isAlreadyDeleted: aDBProxy [
 
-	^(self deletedObjects includes: aDBProxy) or: [self deletedObjects includes: aDBProxy _proxiedObject]
+	^self deletedObjects includes: aDBProxy
 ]
 
 { #category : 'testing' }
@@ -267,7 +267,7 @@ SSWDBAbstractSingleTransaction >> isEmpty [
 SSWDBAbstractSingleTransaction >> isProxyDirty: anSSWDBProxy [
 
 	^(self currentReferencedObjects includes: anSSWDBProxy)
-		or: [self allReferencedObjects notNil and: [self allReferencedObjects includes: anSSWDBProxy]]
+		or: [self allReferencedObjects includes: anSSWDBProxy]
 ]
 
 { #category : 'actions' }
@@ -364,14 +364,15 @@ SSWDBAbstractSingleTransaction >> proxyForObject: anObject ifNone: aBlock [
 { #category : 'operations' }
 SSWDBAbstractSingleTransaction >> removeProxy: aDBProxy [
 
-	"Remove aDBProxy from the collections of potentially-changed objects"
+	"Remove aDBProxy from the collections of potentially-changed objects. Proxy must be already swapped"
+	aDBProxy _assertIsSwapped.
 
 	"The valid though unusual case of an object being stored and unstored in one transaction. In this case we also need to remove any allocated ID"
-	aDBProxy _isNew ifTrue: [self allocatedIDs at: aDBProxy _tableRecord ifPresent: [ :allocIDs | allocIDs removeAllSuchThat: [ :each | each object == aDBProxy]]].
+	(aDBProxy isDBObjectProxy and: [aDBProxy _isNew]) ifTrue: [self allocatedIDs at: aDBProxy _tableRecord ifPresent: [ :allocIDs | allocIDs removeAllSuchThat: [ :each | each object == aDBProxy]]].
 
 	self swappedProxiesMap removeKey: aDBProxy _proxiedObject.
 	self currentReferencedObjects remove: aDBProxy ifAbsent: [].
-	self allReferencedObjects ifNotNil: [ :all | all remove: aDBProxy ifAbsent: []]
+	self allReferencedObjects remove: aDBProxy ifAbsent: []
 ]
 
 { #category : 'initializing' }

@@ -3,67 +3,64 @@ Extension { #name : 'Object' }
 { #category : '*SSW ReStore Write Barrier' }
 Object >> dbImmutabilityHandler [
 
-	^self propertyAt: #dbImmutabilityHandler ifAbsent: [nil]
+	^self propertyAt: #dbImmutabilityHandler ifAbsent: [self _dbProxyIfNone: [ nil ]]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
-Object >> dbImmutabilityHandler: anObject [
+Object >> dbImmutabilityHandler: aDBProxy [
 
-	anObject isNil 
-		ifTrue: [self removePropertyAt: #dbImmutabilityHandler ifAbsent: [ ] ]
-		ifFalse: [self propertyAt: #dbImmutabilityHandler put: anObject]
+	"Don't bother storing the receiver's own proxy - see corresponding accessor"
+	aDBProxy _proxiedObject == self ifFalse: [self propertyAt: #dbImmutabilityHandler put: aDBProxy]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
-Object >> isDBImmutable: aBoolean [
+Object >> isDBImmutable: aBoolean handler: aDBProxy [
 
-	self setIsReadOnlyObject: aBoolean
-]
-
-{ #category : '*SSW ReStore Write Barrier' }
-Object >> isDBImmutable: aBoolean handler: anObject [
-
-	self isDBImmutable: aBoolean.
-
+	self isImmutable: aBoolean.
 	aBoolean
-		ifTrue: [self dbImmutabilityHandler: anObject]
-		ifFalse: [self dbImmutabilityHandler: nil]
+		ifTrue: [self dbImmutabilityHandler: aDBProxy]
+		ifFalse: [self removeDBImmutabilityHandler]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
 Object >> isDBImmutable: aBoolean proxy: aDBProxy [
 
+	"Set immutability and handling on the receiver any any inlined or directly-persisted components"
+
 	self isDBImmutable: aBoolean handler: aDBProxy.
 
-	(aDBProxy _reStore tableForClass: self class) ifNotNil: 
-		[ :table || nestedObjects |
-		nestedObjects := IdentitySet new.
+	(aDBProxy _reStore tableForClass: self class) 
+	ifNil: 
+		[self error: 'unexpected write barrier situation']
+	ifNotNil: 
+		[ :table || inlined directlyPersisted |
+		inlined := IdentitySet new.
+		directlyPersisted := IdentitySet new.
 		table dataFields do: 
 			[ :each | 
 			each accessor isInlined 
-				ifTrue: [nestedObjects add: (each accessor shallowValueIn: self)]
-				ifFalse: [(each targetClass isPersistentBaseClass not and: [each targetClass isDirectlyPersisted]) ifTrue: [nestedObjects add: (each accessor valueIn: self)]]].
-		nestedObjects do:
-			[ :inlinedObj | 
-			inlinedObj isDBImmutable: aBoolean proxy: aDBProxy]]
-
-
-
-]
-
-{ #category : '*SSW ReStore Write Barrier' }
-Object >> makeMutableAndMarkDirty [
-
-	self isImmutable ifTrue: [self dbImmutabilityHandler ifNotNil: [ :handler | handler _makeMutableAndMarkDirty: self]]
+				ifTrue: [inlined add: (each accessor shallowValueIn: self)]
+				ifFalse: [each targetClass isMutableDirectlyPersistedNonBaseClass ifTrue: [directlyPersisted add: (each accessor valueIn: self)]]].
+		inlined do: [ :inlinedObj | inlinedObj isDBImmutable: aBoolean proxy: aDBProxy "<- to handle further levels of inlining"].
+		directlyPersisted do: [ :dpObj | dpObj isDBImmutable: aBoolean handler: aDBProxy]]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
 Object >> modificationForbiddenFor: selector index: index value: value [
 
-	self makeMutableAndMarkDirty.
-	^self isImmutable
-		ifTrue: [ super modificationForbiddenFor: selector index: index value: value ]
-		ifFalse: [ self perform: selector withArguments: { index. value } ]
+	self dbImmutabilityHandler 
+	ifNil: 
+		[ super modificationForbiddenFor: selector index: index value: value ]
+	ifNotNil: 
+		[ :handler | 
+		handler _makeMutableAndMarkDirty.
+		self perform: selector withArguments: { index. value }]
+]
+
+{ #category : '*SSW ReStore Write Barrier' }
+Object >> removeDBImmutabilityHandler [
+
+	self removePropertyAt: #dbImmutabilityHandler ifAbsent: []
 ]
 
 { #category : '*SSW ReStore Write Barrier' }

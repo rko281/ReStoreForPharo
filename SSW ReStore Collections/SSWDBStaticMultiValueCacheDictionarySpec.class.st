@@ -69,6 +69,12 @@ SSWDBStaticMultiValueCacheDictionarySpec >> identityChangesTo: aCollection from:
 	^self changesTo: aCollection from: aCollectionOfEntries comparisonSetClass: IdentitySet
 ]
 
+{ #category : 'testing' }
+SSWDBStaticMultiValueCacheDictionarySpec >> isMultiValue [
+
+	^true
+]
+
 { #category : 'actions' }
 SSWDBStaticMultiValueCacheDictionarySpec >> readAllFor: aCollection [
 

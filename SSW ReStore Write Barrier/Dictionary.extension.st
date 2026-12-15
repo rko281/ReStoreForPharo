@@ -3,17 +3,18 @@ Extension { #name : 'Dictionary' }
 { #category : '*SSW ReStore Write Barrier' }
 Dictionary >> isDBImmutable: aBoolean proxy: aDBProxy [
 
-	super isDBImmutable: aBoolean proxy: aDBProxy.
-	self associationsDo: [ :each | self setAssociation: each isDBImmutable: aBoolean handler: aDBProxy]
-]
+	| spec immutableKeys immutableValues |
 
-{ #category : '*SSW ReStore Write Barrier' }
-Dictionary >> setAssociation: anAssociation isDBImmutable: aBoolean handler: anObject [
+	self isDBImmutable: aBoolean handler: aDBProxy.
+	array isDBImmutable: aBoolean handler: aDBProxy.
 
-	anAssociation isDBImmutable: aBoolean handler: anObject.
+	spec := aDBProxy _collectionSpec.
+	immutableKeys := spec keyClass isMutableDirectlyPersistedNonBaseClass.
+	immutableValues := spec isMultiValue or: [spec targetClass isMutableDirectlyPersistedNonBaseClass].
 
-	anAssociation value ifNotNil: 
-		[ :value | 
-		(value isDBProxy not and: [(value isKindOf: Collection) and: [(value isKindOf: String) not]]) ifTrue: 
-			[value isDBImmutable: aBoolean handler: anObject]]
+	self associationsDo: 
+		[ :each | 
+		each isDBImmutable: aBoolean handler: aDBProxy.
+		immutableKeys ifTrue: [each key isDBImmutable: aBoolean handler: aDBProxy].
+		immutableValues ifTrue: [each value isDBImmutable: aBoolean handler: aDBProxy]]
 ]

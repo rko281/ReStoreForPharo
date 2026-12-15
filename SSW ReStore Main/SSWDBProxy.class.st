@@ -48,12 +48,6 @@ SSWDBProxy >> __proxiedObject: anObject [
 ]
 
 { #category : 'actions-internal' }
-SSWDBProxy >> _abandonChanges [
-
-	self _isPersistent ifTrue: [self _unswap]
-]
-
-{ #category : 'actions-internal' }
 SSWDBProxy >> _armWriteBarrier [
 
 	self _armWriteBarrier: true
@@ -63,6 +57,18 @@ SSWDBProxy >> _armWriteBarrier [
 SSWDBProxy >> _armWriteBarrier: aBoolean [
 
 	proxiedObject isDBImmutable: aBoolean proxy: self
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _assertIsSwapped [
+
+	self _isSwapped ifFalse: [self error: 'proxy should be swapped']
+]
+
+{ #category : 'actions-internal' }
+SSWDBProxy >> _assertIsUnswapped [
+
+	self _isSwapped ifTrue: [self error: 'proxy should not be swapped']
 ]
 
 { #category : 'accessing' }
@@ -263,7 +269,10 @@ SSWDBProxy >> _forgetProxiedObject [
 
 	"Dispose of the reference to the receiver's proxiedObject"
 
-	self _isSwapped ifTrue: [reStore removeFromTransaction: self].
+	self _isSwapped ifTrue: 
+		[self _isPersistent ifTrue: [self error: 'persistent proxy should be unswapped before being forgotten'].
+		reStore removeFromTransaction: self].
+
 	proxiedObject := nil
 ]
 
@@ -357,11 +366,10 @@ SSWDBProxy >> _lazyRefreshIn: aReStore [
 ]
 
 { #category : 'actions-internal' }
-SSWDBProxy >> _makeMutableAndMarkDirty: anObject [
+SSWDBProxy >> _makeMutableAndMarkDirty [
 
 	reStore transactionCritical: 
-		[anObject == proxiedObject ifFalse: [anObject isDBImmutable: false].
-		proxiedObject isImmutable ifTrue: 
+		[proxiedObject isImmutable ifTrue: 
 			[self 
 				_disarmWriteBarrier;
 				_markDirty]]
@@ -689,10 +697,7 @@ SSWDBProxy >> _swapProxy: aDBProxy [
 	"Private - SSWDBProxySwapper behavior implemented here for efficiency.
 	ASSERT: aDBProxy == self"
 
-	| proxyReStore |
-
-	proxyReStore := reStore.
-	proxyReStore addToTransaction: self _swap
+	self _swap
 ]
 
 { #category : 'actions-internal' }

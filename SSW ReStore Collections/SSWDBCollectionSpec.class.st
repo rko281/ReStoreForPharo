@@ -159,6 +159,12 @@ SSWDBCollectionSpec >> isKeyRelated [
 ]
 
 { #category : 'testing' }
+SSWDBCollectionSpec >> isMultiValue [
+
+	^false
+]
+
+{ #category : 'testing' }
 SSWDBCollectionSpec >> isRelated [
 
 	^self isValueRelated or: [self isKeyRelated]

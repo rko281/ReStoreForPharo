@@ -331,9 +331,9 @@ SSWDBObjectProxy >> _postCommitChanges [
 	ifTrue:
 		[self _isDeleted
 			ifTrue: [self _postCommitUnstore]
-			ifFalse: [self _postCommitUpdates. reStore addToTransaction: self]]
+			ifFalse: [self _postCommitUpdates]]
 	ifFalse:
-		[self _postCommitStore. reStore addToTransaction: self]
+		[self _postCommitStore]
 ]
 
 { #category : 'actions-internal' }
@@ -416,6 +416,8 @@ SSWDBObjectProxy >> _proxiedObjectMissing [
 
 	"The receiver's proxiedObject (as specified by class/id) is missing.
 	Initialize the receiver to represent this"
+
+	self _isDeleted ifFalse: [self _assertIsUnswapped].
 
 	self 
 		_proxiedObject: (SSWDBDeletedObject newForClass: class id: id);

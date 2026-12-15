@@ -136,7 +136,7 @@ SSWDBOwnedCollectionProxy >> _prepareToCommitPhase2 [
 		[self _isDeleted ifTrue: 
 			[removed do: 
 				[ :each | 
-				each _dbProxyIn: reStore do: [ :proxy | reStore transaction addDeletedObject: each]]].
+				each _dbProxyIn: reStore do: [ :proxy | reStore transaction addDeletedObject: proxy]]].
 		removed do: [ :each | each _dbProxyIn: reStore do: [ :proxy | proxy unstore]]]
 	ifFalse:
 		[removed do: 

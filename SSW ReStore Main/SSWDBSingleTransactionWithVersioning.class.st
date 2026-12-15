@@ -7,7 +7,7 @@ Class {
 	#name : 'SSWDBSingleTransactionWithVersioning',
 	#superclass : 'SSWDBSingleTransaction',
 	#instVars : [
-		'proxyCommitFailures'
+		'commitFailures'
 	],
 	#category : 'SSW ReStore Main',
 	#package : 'SSW ReStore Main'
@@ -16,9 +16,17 @@ Class {
 { #category : 'accessing' }
 SSWDBSingleTransactionWithVersioning >> commitFailures [
 
-	"Return the actual objects (not proxies) which failed to commit"
+	"commitFailures stores an OrderdCollection of those objects which error when an attempt is made to commit them"
+	
+	^commitFailures
+]
 
-	^self proxyCommitFailures "Under write barrier, due to no pre-swap proxyCommitFailures contains actual objects"
+{ #category : 'accessing' }
+SSWDBSingleTransactionWithVersioning >> commitFailures: anOrderedCollection [
+
+	"commitFailures stores an OrderdCollection of those objects which error when an attempt is made to commit them"
+	
+	commitFailures := anOrderedCollection
 ]
 
 { #category : 'actions' }
@@ -51,7 +59,7 @@ SSWDBSingleTransactionWithVersioning >> commitTo: aDBConnection [
 	failures isEmpty and: [resolved isEmpty not]] whileTrue.
 
 	self beginObjectCollection.
-	self proxyCommitFailures: failures.
+	self commitFailures: failures.
 	self hasFailedCommit 
 	ifTrue: 
 		[aDBConnection rollbackTxn.
@@ -71,32 +79,14 @@ SSWDBSingleTransactionWithVersioning >> ensureHasFailedCommit [
 { #category : 'testing' }
 SSWDBSingleTransactionWithVersioning >> hasFailedCommit [
 
-	^self proxyCommitFailures notNil and: [self proxyCommitFailures isEmpty not]
+	^self commitFailures notNil and: [self commitFailures isEmpty not]
 ]
 
 { #category : 'actions' }
 SSWDBSingleTransactionWithVersioning >> postRollback [
 
-	self proxyCommitFailures: nil.
+	self commitFailures: nil.
 	super postRollback
-]
-
-{ #category : 'accessing' }
-SSWDBSingleTransactionWithVersioning >> proxyCommitFailures [
-
-	"proxyCommitFailures stores an OrderdCollection of those proxy objects which error
-	when an attempt is made to commit them"
-	
-	^proxyCommitFailures
-]
-
-{ #category : 'accessing' }
-SSWDBSingleTransactionWithVersioning >> proxyCommitFailures: anOrderedCollection [
-
-	"proxyCommitFailures stores an OrderdCollection of those proxy objects which error
-	when an attempt is made to commit them"
-	
-	proxyCommitFailures := anOrderedCollection
 ]
 
 { #category : 'actions' }
@@ -104,7 +94,7 @@ SSWDBSingleTransactionWithVersioning >> refreshAndRollforward [
 
 	self ensureHasFailedCommit.
 
-	self proxyCommitFailures do: 
+	self commitFailures do: 
 		[ :obj |
 		(self swappedProxiesMap at: obj) _refreshAndRollforward ifFalse: [self currentReferencedObjects remove: obj]]
 ]
@@ -116,7 +106,7 @@ SSWDBSingleTransactionWithVersioning >> rollbackAndRefresh [
 
 	self ensureHasFailedCommit.
 	
-	failures := self proxyCommitFailures.
+	failures := self commitFailures.
 	self currentReferencedObjects: self swappedProxiesMap values. 
 	self rollback.
 
