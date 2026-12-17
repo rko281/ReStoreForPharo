@@ -142,34 +142,29 @@ SSWDBCachingObjectProxy >> _recoverProxiedObject [
 { #category : 'actions-internal' }
 SSWDBCachingObjectProxy >> _refreshAndRollforward [
 
-	"Apply the changes made to the receiver to the current representation in the DB.
-	Return a Boolean indicating if the receiver should be re-commited"
+	"Apply the changes made to the receiver to the current representation in the DB"
 
 	| currentProxy |
 
 	currentProxy := self _currentVersion.
 
-	^(self _refreshAndRollforwardFrom: currentProxy)
-		ifTrue: [self _matchStateOf: currentProxy. true]
-		ifFalse: [false]
+	self 
+		_refreshAndRollforwardFrom: currentProxy;
+		_matchStateOf: currentProxy
 ]
 
 { #category : 'actions-internal' }
 SSWDBCachingObjectProxy >> _refreshAndRollforwardFrom: currentProxyObject [
 
-	"Update the receiver such that it is based on the state of currentProxyObject
-	with its own changes (compared to copyObject) applied on top.
-	Return a Boolean indicating if the receiver should be re-commited"
+	"Update the receiver such that it is based on the state of currentProxyObject with its own changes (compared to copyObject) applied on top"
 
 	| currentObject |
 
 	currentObject := currentProxyObject _proxiedObject.
 
-	^self _isDeleted
+	self _isDeleted
 	ifTrue:
-		[currentObject isDBDeleted 
-			ifTrue: [false]
-			ifFalse: [true]]
+		[currentObject isDBDeleted ifTrue: [self error: 'deletion of already-deleted object should not trigger an update clash']]
 	ifFalse:
 		[currentObject isDBDeleted
 		ifTrue:
@@ -181,8 +176,7 @@ SSWDBCachingObjectProxy >> _refreshAndRollforwardFrom: currentProxyObject [
 			myUpdates := self _fieldUpdates.
 			currentProxyObject _copyObject: copyObject.
 			currentProxyObject _fieldUpdates applyTo: proxiedObject.
-			myUpdates applyTo: proxiedObject].
-		true]
+			myUpdates applyTo: proxiedObject]]
 ]
 
 { #category : 'actions-internal' }

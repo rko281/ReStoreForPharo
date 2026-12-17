@@ -439,3 +439,35 @@ SSWReStoreUpdateClashTest >> test12RollforwardNextIDAllocations [
 
 	self assert: new2 _id equals: id
 ]
+
+{ #category : 'unit tests' }
+SSWReStoreUpdateClashTest >> testRefreshAndRollforwardWithDoubleDeletion [
+
+	| inst1 inst2 inst1a inst2a result |
+
+	"More instances for the clash"
+	OwnerTest new name: 'A'; storeIn: reStore.
+
+	inst1 := (OwnerTest storedInstancesIn: reStore) detect: [ :each | each name = 'owner'].
+	inst2 := (OwnerTest storedInstancesIn: reStore2) detect: [ :each | each name = 'owner'].
+	inst1a := (OwnerTest storedInstancesIn: reStore) detect: [ :each | each name = 'A'].
+	inst2a := (OwnerTest storedInstancesIn: reStore2)  detect: [ :each | each name = 'A'].
+
+	"Update in one session including unstore"
+	self assert: 
+		(reStore evaluateAsTransaction: 
+			[inst1 unstore.
+			inst1a name: 'B']).
+
+	"Commit should fail due to clash on inst2a but deletion of inst1 in both sessions should not cause a problem"
+	self deny: 
+		(reStore2 evaluateAsTransaction: 
+			[inst2 unstore.
+			inst2a name: 'C']).
+	self shouldnt: [reStore2 refreshAndRollforwardTransaction] raise: SSWDBProxyError.
+	self assert: reStore2 commitTransaction.
+
+	result := (OwnerTest storedInstancesIn: reStore) asOrderedCollection.
+	self assert: result size equals: 1.
+	self assert: result first name = 'C'
+]

@@ -35,7 +35,9 @@ SSWDBAbstractSingleTransaction >> abandon [
 { #category : 'actions' }
 SSWDBAbstractSingleTransaction >> addDeletedObject: aDBProxy [
 
-	^self deletedObjects add: (aDBProxy _isSwapped ifTrue: [aDBProxy] ifFalse: [aDBProxy _proxiedObject])
+	aDBProxy _assertIsSwapped.
+
+	^self deletedObjects add: aDBProxy
 ]
 
 { #category : 'operations' }
@@ -248,7 +250,7 @@ SSWDBAbstractSingleTransaction >> ensureIsActive: anObject [
 	"Ensure anObject is currently active (i.e.is in the currentReferencedObjects set) if it is already present in this transaction.
 	Return whether anObject exists in this transaction"
 
-	^(self swappedProxiesMap at: anObject ifPresent: [ :proxy | self currentReferencedObjects add: proxy]) notNil
+	^(self swappedProxiesMap at: anObject ifPresent: [ :proxy | self markProxyDirty: proxy]) notNil
 ]
 
 { #category : 'testing' }

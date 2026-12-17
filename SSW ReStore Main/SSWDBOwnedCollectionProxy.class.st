@@ -133,11 +133,13 @@ SSWDBOwnedCollectionProxy >> _prepareToCommitPhase2 [
 
 	collectionSpec isValueDependent
 	ifTrue:
-		[self _isDeleted ifTrue: 
-			[removed do: 
-				[ :each | 
-				each _dbProxyIn: reStore do: [ :proxy | reStore transaction addDeletedObject: proxy]]].
-		removed do: [ :each | each _dbProxyIn: reStore do: [ :proxy | proxy unstore]]]
+		[removed do: 
+			[ :each |
+			each unstore.
+			"If the entire collection is being deleted we can delete the elements with a single query, 
+			so even though they are sent #unstore to fix up references in the image, they do not need a separate DELETE query from #deleteProxy:. 
+			The unstore may have caused a swap, so we need to ensure we have the proxy"
+			self _isDeleted ifTrue: [each _dbProxyIn: reStore do: [:proxy | reStore transaction addDeletedObject: proxy]]]]
 	ifFalse:
 		[removed do: 
 			[ :each |

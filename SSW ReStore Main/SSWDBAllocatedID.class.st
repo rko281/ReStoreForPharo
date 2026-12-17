@@ -62,10 +62,7 @@ SSWDBAllocatedID >> postCommit [
 	self object _id: self id.
 
 	"object may be a persistent object (in which case immediately post-commit it will be a proxy) or a collection entry (not a proxy and not stored in ReStore cache)"
-	self object isDBProxy ifTrue: 
-		[(self object _reStore classCacheFor: self object class) 
-			at: self object _id put: self object;
-			removeKey: self]
+	self object isDBProxy ifTrue: [(self object _reStore classCacheFor: self object class) removeKey: self]
 ]
 
 { #category : 'accessing' }

@@ -33,16 +33,14 @@ Object >> isDBImmutable: aBoolean proxy: aDBProxy [
 	ifNil: 
 		[self error: 'unexpected write barrier situation']
 	ifNotNil: 
-		[ :table || inlined directlyPersisted |
+		[ :table || inlined |
 		inlined := IdentitySet new.
-		directlyPersisted := IdentitySet new.
 		table dataFields do: 
 			[ :each | 
 			each accessor isInlined 
 				ifTrue: [inlined add: (each accessor shallowValueIn: self)]
-				ifFalse: [each targetClass isMutableDirectlyPersistedNonBaseClass ifTrue: [directlyPersisted add: (each accessor valueIn: self)]]].
-		inlined do: [ :inlinedObj | inlinedObj isDBImmutable: aBoolean proxy: aDBProxy "<- to handle further levels of inlining"].
-		directlyPersisted do: [ :dpObj | dpObj isDBImmutable: aBoolean handler: aDBProxy]]
+				ifFalse: [each targetClass isMutableDirectlyPersistedNonBaseClass ifTrue: [(each accessor valueIn: self) isDBImmutable: aBoolean handler: aDBProxy]]].
+		inlined do: [ :inlinedObj | inlinedObj isDBImmutable: aBoolean proxy: aDBProxy "<- to handle further levels of inlining"]]
 ]
 
 { #category : '*SSW ReStore Write Barrier' }
@@ -61,16 +59,4 @@ Object >> modificationForbiddenFor: selector index: index value: value [
 Object >> removeDBImmutabilityHandler [
 
 	self removePropertyAt: #dbImmutabilityHandler ifAbsent: []
-]
-
-{ #category : '*SSW ReStore Write Barrier' }
-Object >> whileMutableDo: aNiladicBlock [ 
-	"Evaluate and answer the result of the <niladicBlock> argument while the receiver is 
-	temporarily made mutable."
-
-	^self isImmutable 
-		ifTrue: 
-			[self isImmutable: false.
-			aNiladicBlock ensure: [self isImmutable: true]]
-		ifFalse: [aNiladicBlock value]
 ]

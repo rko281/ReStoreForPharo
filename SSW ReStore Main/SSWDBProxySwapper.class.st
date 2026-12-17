@@ -183,9 +183,7 @@ SSWDBProxySwapper >> swapAllWhere: preBlock postAction: postBlock [
 			proxy
 				_setProxiedObject: object;
 				_postSwapReferences.
-			postBlock value: proxy ].
-		
-	immutables do: [  :each | each _proxiedObject isImmutable: true ]
+			postBlock value: proxy ]
 ]
 
 { #category : 'operations' }

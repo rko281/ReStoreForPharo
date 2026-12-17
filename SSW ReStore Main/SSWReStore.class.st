@@ -2323,7 +2323,7 @@ SSWReStore >> uncacheProxy: aPersistentObjectProxy [
 	"Use _class to avoid fetching inherited objects (issue#0015)"
 	(self classCacheFor: aPersistentObjectProxy _class) removeKey: aPersistentObjectProxy _id.
 
-	self hasTransaction ifTrue: [self transaction removeProxy: aPersistentObjectProxy]
+	self removeFromTransaction: aPersistentObjectProxy
 ]
 
 { #category : 'class maintenance' }

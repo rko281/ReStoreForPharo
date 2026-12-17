@@ -160,16 +160,25 @@ SSWDBGeneralCollectionProxy >> _setChanges [
 			(collectionSpec isValueDependent or: [collectionSpec isKeyDependent]) ifTrue: 
 				[collectionEntries do: 
 					[ :each |
+					"If the entire collection is being deleted we can delete the elements with a single query, 
+					so even though they are sent #unstore to fix up references in the image, they do not need a separate DELETE query from #deleteProxy:. 
+					The unstore (which must be sent to the proxy) may cause a swap so we need to consider what the proxy will eventually be"
 					collectionSpec isKeyDependent ifTrue: 
 						[each index _dbProxyIn: reStore do: 
-							[ :proxy | 
-							reStore transaction addDeletedObject: proxy.
-							proxy unstore]].
+							[ :proxy || eventualProxy | 
+							proxy _isSwapped 
+								ifTrue: [eventualProxy := proxy] 
+								ifFalse: [eventualProxy := proxy _proxiedObject].
+							proxy unstore.
+							reStore transaction addDeletedObject: eventualProxy]].
 					collectionSpec isValueDependent ifTrue: 
 						[each target _dbProxyIn: reStore do: 
-							[ :proxy | 
-							reStore transaction addDeletedObject: proxy.
-							proxy unstore]]]]]
+							[ :proxy || eventualProxy | 
+							proxy _isSwapped 
+								ifTrue: [eventualProxy := proxy] 
+								ifFalse: [eventualProxy := proxy _proxiedObject].
+							proxy unstore. 
+							reStore transaction addDeletedObject: eventualProxy]]]]]
 		ifFalse: 
 			[changes := collectionSpec changesTo: proxiedObject from: collectionEntries]]
 	ifFalse: 

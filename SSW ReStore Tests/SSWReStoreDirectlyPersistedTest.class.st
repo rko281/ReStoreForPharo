@@ -487,6 +487,37 @@ SSWReStoreDirectlyPersistedTest >> testHasChanged [
 ]
 
 { #category : 'unit tests' }
+SSWReStoreDirectlyPersistedTest >> testMultiValueDictionaryWithMutableDirectlyPersistedElements [
+
+	| dict test |
+
+	GenericTest componentDefinition: (Dictionary of: [ :bitmask | bitmask value bitAnd: 7] -> (OrderedCollection of: TestBitmask)).
+	reStore addClass: GenericTest; destroyClass: GenericTest; synchronizeClass: GenericTest.
+
+	dict := Dictionary new.
+	0 to: 7 do: [ :val | dict at: val put: {TestBitmask value: val. TestBitmask value: val + 8}].
+	GenericTest new name: 'test'; component: dict; storeIn: reStore.
+
+	reStore simulateReconnect.
+	test := (GenericTest storedInstancesIn: reStore) detect: [ :each | each name = 'test'].
+	dict := test component.
+	0 to: 7 do: 
+		[ :val |
+		self assert: (dict at: val) first value equals: val.
+		self assert: (dict at: val) last value equals: val + 8].
+
+	reStore beginTransaction.
+	(test component at: 3) first bitSet: 4.
+	(test component at: 4) last bitSet: 5.
+	reStore commitTransaction.
+
+	reStore simulateReconnect.
+	test := (GenericTest storedInstancesIn: reStore) detect: [ :each | each name = 'test'].
+	self assert: (test component at: 3) first value equals: (test component at: 3) last value.
+	self assert: (test component at: 4) last value equals: (4 + 8 + 16)
+]
+
+{ #category : 'unit tests' }
 SSWReStoreDirectlyPersistedTest >> testMutationCommit [
 
 	self assert: owner bitmask value equals: 0.

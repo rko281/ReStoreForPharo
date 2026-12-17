@@ -56,7 +56,7 @@ SSWDBProxy >> _armWriteBarrier [
 { #category : 'actions-internal' }
 SSWDBProxy >> _armWriteBarrier: aBoolean [
 
-	proxiedObject isDBImmutable: aBoolean proxy: self
+	proxiedObject isImmutable = aBoolean ifFalse: [proxiedObject isDBImmutable: aBoolean proxy: self]
 ]
 
 { #category : 'actions-internal' }
@@ -817,6 +817,12 @@ SSWDBProxy >> doesNotUnderstand: aMessage [
 	^aMessage value: self
 ]
 
+{ #category : 'actions-internal' }
+SSWDBProxy >> error: aString [
+
+	SSWDBProxyError signal: aString with: self
+]
+
 { #category : 'non forwarding' }
 SSWDBProxy >> halt [
 
@@ -937,15 +943,6 @@ SSWDBProxy >> rollback [
 	"Rollback the receiver and its related objects to their previous state"
 
 	reStore rollback: self withRelatedComponents
-]
-
-{ #category : 'actions-api' }
-SSWDBProxy >> softRollback [
-
-	"Carry out a 'soft rollback' on the receiver. This does not rollback any changes but makes the receiver effectively an 'untouched' persistent object and thus eligible for automatic/transparent refresh if its database row is encountered.
-	Since we are a proxy we are by definition not touched, so nothing to do here"
-
-	
 ]
 
 { #category : 'actions-api' }

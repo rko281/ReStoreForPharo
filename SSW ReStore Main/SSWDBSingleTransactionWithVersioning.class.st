@@ -96,7 +96,7 @@ SSWDBSingleTransactionWithVersioning >> refreshAndRollforward [
 
 	self commitFailures do: 
 		[ :obj |
-		(self swappedProxiesMap at: obj) _refreshAndRollforward ifFalse: [self currentReferencedObjects remove: obj]]
+		(self swappedProxiesMap at: obj) _refreshAndRollforward]
 ]
 
 { #category : 'actions' }
