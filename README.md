@@ -4,7 +4,7 @@ ReStore is a framework enabling Pharo objects to be stored in and read from rela
 # Getting Started 
 :warning: If you are using Pharo 11 or earlier please use the [pharo11](https://github.com/rko281/ReStoreForPharo/tree/pharo11) branch.
 
-To load ReStore into your Pharo 12 image, evaluate:
+To load ReStore into your Pharo image, evaluate:
 
 ```smalltalk
 Metacello new
